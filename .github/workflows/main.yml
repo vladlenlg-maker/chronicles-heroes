@@ -24,8 +24,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Установка зависимостей и подготовка Android
+      - name: Подготовка папки www и зависимостей
         run: |
+          mkdir -p www
+          cp index.html manifest.webmanifest sw.js www/ 2>/dev/null || true
+          sed -i 's/"webDir": *"\."/"webDir": "www"/g' capacitor.config.json
           npm install
           npx cap add android
           npx cap sync android
