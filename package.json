@@ -1,0 +1,19 @@
+{
+  "name": "chronicles-heroes-android",
+  "version": "1.7.0",
+  "private": true,
+  "description": "Chronicles of Heroes: Elarion — hybrid Idle/Action RPG, cinematic campaign and local Android/PWA build",
+  "scripts": {
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:open": "cap open android",
+    "android:build": "cap sync android && cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.4.3",
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3"
+  }
+}

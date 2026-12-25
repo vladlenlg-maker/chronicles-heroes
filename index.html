@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Хроники Героев: Освобождение Королевства</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #030207;
+            color: #f3f4f6;
+            overflow: hidden;
+            height: 100vh;
+            height: 100dvh;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .font-fantasy { font-family: 'Cinzel', serif; }
+
+        #app-container {
+            width: 100%;
+            max-width: 480px;
+            height: 100%;
+            background: #0b0816;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 80px rgba(0, 0, 0, 0.98);
+        }
+
+        /* Кинематографические эффекты поверх Canvas */
+        @keyframes floatDmg {
+            0% { opacity: 1; transform: translate(-50%, -40%) scale(0.72); }
+            18% { opacity: 1; transform: translate(-50%, -95%) scale(1.26); }
+            100% { opacity: 0; transform: translate(-50%, -195%) scale(0.88); }
+        }
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0, 0); }
+            20% { transform: translate(-5px, 3px); }
+            40% { transform: translate(5px, -3px); }
+            60% { transform: translate(-4px, -2px); }
+            80% { transform: translate(4px, 2px); }
+        }
+        @keyframes flashOverlay {
+            0% { opacity: 0; }
+            22% { opacity: 0.9; }
+            100% { opacity: 0; }
+        }
+
+        .shake-crit { animation: screenShake 0.2s ease-in-out; }
+        .floating-dmg {
+            position: absolute;
+            pointer-events: none;
+            font-weight: 900;
+            z-index: 45;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.98), 0 0 12px rgba(0, 0, 0, 0.7);
+            animation: floatDmg 0.74s ease-out forwards;
+        }
+        .vfx-fire {
+            position: absolute; inset: 0; pointer-events: none; z-index: 42;
+            background: radial-gradient(circle at 68% 52%, rgba(254, 215, 170, 0.85) 0%, rgba(234, 88, 12, 0.72) 45%, rgba(127, 29, 29, 0.65) 100%);
+            animation: flashOverlay 0.58s ease-out forwards;
+        }
+        .vfx-lightning {
+            position: absolute; inset: 0; pointer-events: none; z-index: 42;
+            background: radial-gradient(circle at 72% 42%, rgba(255, 255, 255, 0.96) 0%, rgba(56, 189, 248, 0.8) 42%, rgba(15, 23, 42, 0.45) 100%);
+            animation: flashOverlay 0.42s ease-out forwards;
+        }
+
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 11, 28, 0.35); }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(168, 85, 247, 0.5); border-radius: 99px; }
+
+        .rpg-btn { transition: transform 0.08s ease, filter 0.1s ease; }
+        .rpg-btn:active:not(:disabled) { transform: scale(0.94); filter: brightness(1.14); }
+        .skill-active-glow {
+            box-shadow: 0 0 15px rgba(251, 191, 36, 0.95), inset 0 0 8px rgba(251, 191, 36, 0.45);
+            border-color: #fbbf24 !important;
+        }
+    </style>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b0816"><meta name="description" content="Гибридная Idle RPG: собирай героев, сражайся вручную и автоматически, исследуй подземелья и освобождай королевства."><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"></head>
+<body>
+
+<div id="app-container">
+    <!-- ВЕРХНИЙ HUD -->
+    <header class="bg-[#0e0a1c]/95 border-b border-purple-900/60 px-2.5 py-1.5 z-20 shrink-0 shadow-lg">
+        <div class="flex items-center justify-between gap-1 mb-1">
+            <div class="flex items-center gap-1 min-w-0">
+                <div class="bg-purple-950/90 border border-purple-500/40 px-2 py-0.5 rounded-lg flex items-center gap-1 shrink-0">
+                    <span class="text-[10px] text-purple-300 font-bold">Этап</span>
+                    <span id="ui-stage" class="text-xs font-extrabold text-white">1</span>
+                    <span class="text-[10px] text-purple-400">-</span>
+                    <span id="ui-enemy-progress" class="text-[11px] font-bold text-amber-300">1/10</span>
+                </div>
+                <div class="bg-cyan-950/85 border border-cyan-500/40 px-2 py-0.5 rounded-lg flex items-center gap-1 shrink-0" title="Души">
+                    <svg class="w-3 h-3 text-cyan-300" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C7.58 2 4 5.58 4 10v10.5c0 .6.66.96 1.16.63L8 19.2l2.84 1.9c.34.23.78.23 1.12 0L14.8 19.2l2.84 1.93c.5.33 1.16-.03 1.16-.63V10c0-4.42-3.58-8-8-8z"/></svg>
+                    <span id="ui-souls" class="text-xs font-bold text-cyan-300">0</span>
+                </div>
+                <div class="bg-fuchsia-950/85 border border-fuchsia-500/40 px-2 py-0.5 rounded-lg flex items-center gap-1 shrink-0" title="Кристаллы Силы">
+                    <svg class="w-3 h-3 text-fuchsia-300" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L4 9l8 13 8-13-8-7z"/></svg>
+                    <span id="ui-crystals" class="text-xs font-bold text-fuchsia-300">0</span>
+                </div>
+                <div class="bg-amber-950/80 border border-amber-500/40 px-1.5 py-0.5 rounded-lg flex items-center gap-1 shrink-0" title="Освобождение Королевства">
+                    <span class="text-[9px] font-black text-amber-300" id="ui-lib-pct">0%</span>
+                </div>
+            </div>
+            <button id="btn-sound" class="p-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs hover:bg-slate-700 transition shrink-0" title="Звук">
+                <svg id="icon-sound-on" class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                <svg id="icon-sound-off" class="hidden w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5">
+            <div class="bg-amber-950/45 border border-amber-500/35 rounded-xl px-2 py-1 flex items-center gap-1.5">
+                <div class="w-3.5 h-3.5 rounded-full bg-gradient-to-br from-yellow-200 to-amber-600 border border-yellow-100 shrink-0 shadow"></div>
+                <div class="min-w-0">
+                    <div class="text-[9px] text-amber-300/80 uppercase font-bold leading-none">Золото</div>
+                    <div id="ui-gold" class="text-xs font-extrabold text-amber-300 truncate mt-0.5">0</div>
+                </div>
+            </div>
+            <div class="bg-emerald-950/45 border border-emerald-500/35 rounded-xl px-2 py-1 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                <div class="min-w-0">
+                    <div class="text-[9px] text-emerald-300/80 uppercase font-bold leading-none">УВС</div>
+                    <div id="ui-dps" class="text-xs font-extrabold text-emerald-300 truncate mt-0.5">0</div>
+                </div>
+            </div>
+            <div class="bg-rose-950/45 border border-rose-500/35 rounded-xl px-2 py-1 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 text-rose-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/></svg>
+                <div class="min-w-0">
+                    <div class="text-[9px] text-rose-300/80 uppercase font-bold leading-none">Клик</div>
+                    <div id="ui-click-dmg" class="text-xs font-extrabold text-rose-300 truncate mt-0.5">1</div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- КИНЕМАТОГРАФИЧЕСКАЯ АРЕНА (HTML5 CANVAS) -->
+    <main id="battle-arena" class="flex-1 flex flex-col justify-between py-2 px-2.5 relative cursor-pointer overflow-hidden">
+        <canvas id="arena-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <!-- Инфо о территории, осаде и боссе -->
+        <div class="w-full text-center z-10 pointer-events-none">
+            <div class="flex items-center justify-center gap-1.5">
+                <span id="ui-territory-label" class="text-[10px] font-extrabold uppercase tracking-widest text-amber-300 drop-shadow">
+                    Окраины Шёпота
+                </span>
+                <span id="ui-fever-badge" class="hidden bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full shadow">
+                    ОСАДА x2
+                </span>
+            </div>
+            <div class="flex items-center justify-center gap-1.5 mt-0.5">
+                <span id="ui-boss-badge" class="hidden bg-red-600 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow">БОСС</span>
+                <h2 id="ui-monster-name" class="font-fantasy text-base font-bold text-white drop-shadow-md">Древний Энт</h2>
+            </div>
+            <div id="ui-boss-timer-container" class="hidden max-w-[210px] mx-auto mt-1">
+                <div class="w-full h-1.5 bg-black/75 rounded-full overflow-hidden border border-red-500/60">
+                    <div id="ui-boss-timer-bar" class="h-full bg-gradient-to-r from-red-600 to-amber-400 transition-all duration-100" style="width: 100%"></div>
+                </div>
+                <div id="ui-boss-timer-text" class="text-[10px] font-bold text-red-300 mt-0.5">30.0с</div>
+            </div>
+        </div>
+
+        <!-- HP-бар монстра + шкала Зачистки региона -->
+        <div class="w-full max-w-xs mx-auto z-10 pointer-events-none space-y-1">
+            <div>
+                <div class="flex justify-between items-center text-[11px] font-extrabold mb-0.5 px-1">
+                    <span class="text-red-300 drop-shadow">HP</span>
+                    <span id="ui-hp-text" class="text-white drop-shadow">10 / 10</span>
+                </div>
+                <div class="w-full h-3 bg-slate-950/90 rounded-full p-0.5 border border-purple-500/40 shadow-inner">
+                    <div id="ui-hp-bar" class="h-full rounded-full bg-gradient-to-r from-red-600 via-rose-500 to-amber-400 transition-all duration-75" style="width: 100%"></div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5 px-1">
+                <span class="text-[9px] font-bold text-cyan-300 uppercase shrink-0">Зачистка</span>
+                <div class="flex-1 h-1.5 bg-slate-950/90 rounded-full overflow-hidden border border-cyan-500/30">
+                    <div id="ui-clear-bar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-200" style="width: 0%"></div>
+                </div>
+                <span id="ui-clear-text" class="text-[9px] font-extrabold text-cyan-200 shrink-0">0%</span>
+            </div>
+        </div>
+    </main>
+
+    <!-- ПАНЕЛЬ 6 АКТИВНЫХ СКИЛЛОВ -->
+    <div class="bg-[#0d0919] border-t border-purple-900/60 px-1.5 py-1.5 grid grid-cols-6 gap-1 shrink-0 z-20">
+        <button id="skill-firestorm" class="rpg-btn relative bg-gradient-to-b from-orange-900/80 to-red-950/95 border border-orange-500/50 rounded-xl py-1 px-0.5 flex flex-col items-center overflow-hidden">
+            <svg class="w-4 h-4 text-orange-300" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2s4 4.5 4 8.5c0 2.2-1.8 4-4 4s-4-1.8-4-4c0-1.6.7-3.1 1.5-4.3-.4 1.3.4 2.3 1.2 2.3C11.6 8.5 12 6 12 2zm0 20c4.4 0 8-3.6 8-8 0-3.5-2.3-6.6-4.5-8.5.5 2.5-.5 4.8-2.2 6.2-.5-1.5-1.3-2.7-2.3-3.7-2.7 2-5 5.2-5 8 0 3.3 2.7 6 6 6z"/></svg>
+            <span class="text-[8px] font-bold text-orange-200 mt-0.5 leading-none">Шторм</span>
+            <div id="cd-firestorm" class="hidden absolute inset-0 bg-black/80 flex items-center justify-center text-[10px] font-extrabold text-white">0</div>
+        </button>
+
+        <button id="skill-rage" class="rpg-btn relative bg-gradient-to-b from-rose-900/80 to-purple-950/95 border border-rose-500/50 rounded-xl py-1 px-0.5 flex flex-col items-center overflow-hidden">
+            <svg class="w-4 h-4 text-rose-300" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            <span class="text-[8px] font-bold text-rose-200 mt-0.5 leading-none">Ярость</span>
+            <div id="cd-rage" class="hidden absolute inset-0 bg-black/80 flex items-center justify-center text-[10px] font-extrabold text-white">0</div>
+        </button>
+
+        <button id="skill-goldrush" class="rpg-btn relative bg-gradient-to-b from-amber-900/80 to-yellow-950/95 border border-amber-500/50 rounded-xl py-1 px-0.5 flex flex-col items-center overflow-hidden">
+            <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10m-2.5-7.5h3.5a1.5 1.5 0 0 1 0 3h-2a1.5 1.5 0 0 0 0 3H14.5"/></svg>
+            <span class="text-[8px] font-bold text-amber-200 mt-0.5 leading-none">Золото</span>
+            <div id="cd-goldrush" class="hidden absolute inset-0 bg-black/80 flex items-center justify-center text-[10px] font-extrabold text-white">0</div>
+        </button>
+
+        <button id="skill-crit" class="rpg-btn relative bg-gradient-to-b from-cyan-900/80 to-blue-950/95 border border-cyan-500/50 rounded-xl py-1 px-0.5 flex flex-col items-center overflow-hidden">
+            <svg class="w-4 h-4 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+            <span class="text-[8px] font-bold text-cyan-200 mt-0.5 leading-none">Крит</span>
+            <div id="cd-crit" class="hidden absolute inset-0 bg-black/80 flex items-center justify-center text-[10px] font-extrabold text-white">0</div>
+        </button>
+
+        <button id="skill-lightning" class="rpg-btn relative bg-gradient-to-b from-sky-900/80 to-indigo-950/95 border border-sky-400/50 rounded-xl py-1 px-0.5 flex flex-col items-center overflow-hidden">
+            <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2v11h3v9l7-12h-4l4-8H7z"/></svg>
+            <span class="text-[8px] font-bold text-sky-200 mt-0.5 leading-none">Молния</span>
+            <div id="cd-lightning" class="hidden absolute inset-0 bg-black/80 flex items-center justify-center text-[10px] font-extrabold text-white">0</div>
+        </button>
+
+        <button id="skill-volley" class="rpg-btn relative bg-gradient-to-b from-emerald-900/80 to-teal-950/95 border border-emerald-400/50 rounded-xl py-1 px-0.5 flex flex-col items-center overflow-hidden">
+            <svg class="w-4 h-4 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20L20 4M14 4h6v6M4 12l8-8M12 20l8-8"/></svg>
+            <span class="text-[8px] font-bold text-emerald-200 mt-0.5 leading-none">Залп</span>
+            <div id="cd-volley" class="hidden absolute inset-0 bg-black/80 flex items-center justify-center text-[10px] font-extrabold text-white">0</div>
+        </button>
+    </div>
+
+    <!-- НИЖНЯЯ ПАНЕЛЬ (5 ВКЛАДОК) -->
+    <section class="bg-[#0e0a1c] border-t border-purple-900/60 flex flex-col h-[41%] shrink-0 z-20">
+        <div class="grid grid-cols-6 border-b border-purple-900/50 bg-[#080512] shrink-0">
+            <button data-tab="hero" class="tab-btn py-2 text-[10px] font-bold text-slate-400 border-b-2 border-transparent transition">Герой</button>
+            <button data-tab="squad" class="tab-btn py-2 text-[10px] font-bold text-amber-300 border-b-2 border-amber-400 bg-purple-950/30 transition">Отряд 50</button>
+            <button data-tab="kingdom" class="tab-btn py-2 text-[10px] font-bold text-slate-400 border-b-2 border-transparent transition relative">
+                Королевство
+                <span id="badge-quest" class="hidden absolute top-1 right-1.5 w-2 h-2 rounded-full bg-amber-400"></span>
+            </button>
+            <button data-tab="relics" class="tab-btn py-2 text-[10px] font-bold text-slate-400 border-b-2 border-transparent transition">Реликвии</button>
+            <button data-tab="adventure" class="tab-btn py-2 text-[10px] font-bold text-slate-400 border-b-2 border-transparent transition">Приключ.</button>
+            <button data-tab="prestige" class="tab-btn py-2 text-[10px] font-bold text-slate-400 border-b-2 border-transparent transition">Престиж</button>
+        </div>
+        <div id="tab-content" class="flex-1 overflow-y-auto custom-scroll p-2 space-y-1.5"></div>
+    </section>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ОСМОТР ГЕРОЯ (КОДЕКС) -->
+    <div id="modal-hero-codex" class="hidden fixed inset-0 bg-black/85 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#181130] border border-amber-400/60 rounded-2xl p-4 max-w-xs w-full text-center shadow-2xl">
+            <div class="text-[10px] uppercase font-extrabold tracking-widest text-amber-300" id="codex-rank">Ранг</div>
+            <h3 class="font-fantasy text-lg font-bold text-white mb-2" id="codex-name">Герой</h3>
+            <canvas id="codex-canvas" width="160" height="170" class="mx-auto rounded-xl bg-[#0b0718] border border-purple-500/30 mb-2"></canvas>
+            <div class="text-xs text-emerald-300 font-bold mb-1" id="codex-dps">УВС: 0</div>
+            <div class="text-[11px] text-slate-300 mb-3" id="codex-lore">Описание</div>
+            <button id="btn-close-codex" class="rpg-btn w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-amber-600 text-slate-950 font-extrabold text-xs">Закрыть</button>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ОФФЛАЙН-ДОХОД -->
+    <div id="modal-offline" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#1a1331] border border-amber-500/50 rounded-2xl p-5 max-w-xs w-full text-center shadow-2xl">
+            <div class="text-[10px] uppercase font-bold tracking-widest text-amber-300 mb-1">С возвращением!</div>
+            <h3 class="font-fantasy text-xl font-bold text-white mb-2">Оффлайн-доход</h3>
+            <p class="text-xs text-slate-300 mb-3">Ваш отряд сражался (<span id="offline-time">0</span> мин.):</p>
+            <div class="bg-[#0e0a1a] border border-amber-900/60 rounded-xl py-2.5 mb-4 text-xl font-black text-amber-300">
+                +<span id="offline-gold">0</span> золота
+            </div>
+            <button id="btn-claim-offline" class="rpg-btn w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-extrabold text-sm shadow-lg">
+                Забрать добычу
+            </button>
+        </div>
+    </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ПРЕСТИЖ -->
+    <div id="modal-prestige" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-[#1a1331] border border-fuchsia-500/50 rounded-2xl p-5 max-w-sm w-full shadow-2xl text-center">
+            <h3 class="font-fantasy text-xl font-bold text-fuchsia-300 mb-2">Возрождение</h3>
+            <p class="text-xs text-slate-300 mb-4 leading-relaxed">
+                Этап, золото, герои и улучшения сбросятся, но вы получите
+                <span id="modal-crystals-reward" class="font-extrabold text-fuchsia-300">0</span>
+                Кристаллов Силы! Освобождение Королевства, Души, Реликвии и Квесты сохраняются.
+            </p>
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btn-cancel-prestige" class="py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 font-bold text-sm rpg-btn">Отмена</button>
+                <button id="btn-confirm-prestige" class="py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white font-bold text-sm shadow-lg rpg-btn">Подтвердить</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 bg-purple-950/95 border border-purple-400/60 text-white text-xs font-bold px-4 py-2 rounded-full shadow-xl opacity-0 transition-opacity duration-300 z-50 whitespace-nowrap"></div>
+</div>
+
+<script>
+/* =====================================================================
+ * 1. ГЕНЕРАТОР 50 УНИКАЛЬНЫХ ГЕРОЕВ И КИНЕМАТОГРАФИЧЕСКИЙ CANVAS-РЕНДЕР
+ * ===================================================================== */
+const ARCHETYPES = [
+    { key: 'vanguard', title: 'Страж', row: 'front', weapon: 'sword', cape: '#dc2626', accent: '#38bdf8', proj: '#7dd3fc' },
+    { key: 'ranger',   title: 'Следопыт', row: 'mid', weapon: 'bow', cape: '#15803d', accent: '#4ade80', proj: '#86efac' },
+    { key: 'pyro',     title: 'Пиромант', row: 'back', weapon: 'staff', cape: '#991b1b', accent: '#fb923c', proj: '#fdba74' },
+    { key: 'paladin',  title: 'Паладин', row: 'front', weapon: 'hammer', cape: '#b45309', accent: '#fde047', proj: '#fef08a' },
+    { key: 'assassin', title: 'Ассасин', row: 'front', weapon: 'daggers', cape: '#312e81', accent: '#c084fc', proj: '#e879f9' },
+    { key: 'frost',    title: 'Криомант', row: 'back', weapon: 'orb', cape: '#0369a1', accent: '#38bdf8', proj: '#bae6fd' },
+    { key: 'berserk',  title: 'Берсерк', row: 'mid', weapon: 'axe', cape: '#7f1d1d', accent: '#f87171', proj: '#fca5a5' },
+    { key: 'druid',    title: 'Друид', row: 'mid', weapon: 'scythe', cape: '#065f46', accent: '#34d399', proj: '#6ee7b7' },
+    { key: 'valkyrie', title: 'Валькирия', row: 'back', weapon: 'lance', cape: '#7e22ce', accent: '#fef08a', proj: '#fde047' },
+    { key: 'dragon',   title: 'Драконоборец', row: 'back', weapon: 'greatsword', cape: '#450a0a', accent: '#f97316', proj: '#fb923c' }
+];
+
+const RANKS = [
+    { name: 'Рекрут',   color: '#94a3b8', trim: '#cbd5e1', mult: 1.0,  wings: 0, halo: false, horns: false },
+    { name: 'Ветеран',  color: '#38bdf8', trim: '#e0f2fe', mult: 1.25, wings: 0, halo: false, horns: true },
+    { name: 'Мастер',   color: '#c084fc', trim: '#f3e8ff', mult: 1.55, wings: 1, halo: false, horns: true },
+    { name: 'Архимаг',  color: '#fb923c', trim: '#ffedd5', mult: 1.95, wings: 1, halo: true,  horns: true },
+    { name: 'Легенда',  color: '#facc15', trim: '#fef9c3', mult: 2.5,  wings: 2, halo: true,  horns: true }
+];
+
+const HEROES_50 = Array.from({ length: 50 }, (_, idx) => {
+    const rankIdx = Math.floor(idx / 10);
+    const archIdx = idx % 10;
+    const arch = ARCHETYPES[archIdx];
+    const rank = RANKS[rankIdx];
+    const baseCost = Math.floor(14 * Math.pow(1.44, idx));
+    const baseDps = Math.floor(2.2 * Math.pow(1.37, idx) * rank.mult);
+    return {
+        id: `h_${idx + 1}`,
+        num: idx + 1,
+        name: `${rank.name} ${arch.title} #${idx + 1}`,
+        rankIdx,
+        rankName: rank.name,
+        archKey: arch.key,
+        archTitle: arch.title,
+        row: arch.row,
+        weapon: arch.weapon,
+        capeColor: arch.cape,
+        accent: arch.accent,
+        trim: rank.trim,
+        proj: arch.proj,
+        wings: rank.wings,
+        halo: rank.halo,
+        horns: rank.horns,
+        baseCost,
+        baseDps,
+        mult: 1.13 + rankIdx * 0.015,
+        lore: `Закалённый в боях ${arch.title.toLowerCase()} ранга «${rank.name}» из северных хроник.`
+    };
+});
+
+/**
+ * Кинематографическая отрисовка героя на Canvas (используется и на арене, и в Кодексе)
+ */
+function drawCinematicHero(ctx, h, x, y, scale, time, attackPhase = 0, isPlayer = false) {
+    ctx.save();
+    const lunge = attackPhase > 0 ? Math.sin(attackPhase * Math.PI) * 18 * scale : 0;
+    const bob = Math.sin(time * 3.4 + h.num) * 3.2 * scale;
+    ctx.translate(x + lunge, y + bob);
+    ctx.scale(scale, scale);
+
+    // Контактная тень
+    ctx.fillStyle = 'rgba(0,0,0,0.48)';
+    ctx.beginPath(); ctx.ellipse(0, 6, 26, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Свечение ауры для высоких рангов
+    if (h.rankIdx >= 2) {
+        const aura = ctx.createRadialGradient(0, -34, 4, 0, -34, 46 + h.rankIdx * 5);
+        aura.addColorStop(0, h.accent + '44');
+        aura.addColorStop(1, 'transparent');
+        ctx.fillStyle = aura;
+        ctx.beginPath(); ctx.arc(0, -34, 46 + h.rankIdx * 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Крылья (для Мастер / Архимаг / Легенда)
+    if (h.wings > 0) {
+        const flap = Math.sin(time * 6 + h.num) * 0.16;
+        ctx.save();
+        ctx.translate(-12, -46);
+        ctx.rotate(-0.35 + flap);
+        const wg = ctx.createLinearGradient(-35, -24, 5, 10);
+        wg.addColorStop(0, h.trim);
+        wg.addColorStop(1, h.accent);
+        ctx.fillStyle = wg;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-36, -28, -42, 4);
+        ctx.quadraticCurveTo(-20, 14, 0, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Плащ с физикой волны
+    const wave = Math.sin(time * 5.2 + h.num * 0.7) * 9;
+    const cg = ctx.createLinearGradient(-22, -56, 4, 4);
+    cg.addColorStop(0, h.capeColor);
+    cg.addColorStop(1, '#090612');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.moveTo(-6, -54);
+    ctx.quadraticCurveTo(-34 + wave, -24, -30 + wave * 1.2, 4);
+    ctx.lineTo(-4, -2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ноги в доспехах
+    const ag = ctx.createLinearGradient(0, -26, 0, 4);
+    ag.addColorStop(0, h.trim);
+    ag.addColorStop(1, '#1e293b');
+    ctx.fillStyle = ag;
+    ctx.fillRect(-11, -24, 8, 26);
+    ctx.fillRect(4, -24, 8, 26);
+
+    // Торс + рим-свет
+    const tg = ctx.createLinearGradient(-16, -58, 16, -20);
+    tg.addColorStop(0, '#334155');
+    tg.addColorStop(0.55, h.capeColor);
+    tg.addColorStop(1, '#0f172a');
+    ctx.fillStyle = tg;
+    ctx.strokeStyle = h.accent;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-16, -56); ctx.lineTo(16, -56); ctx.lineTo(12, -22); ctx.lineTo(-12, -22);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Наплечник
+    ctx.fillStyle = h.trim;
+    ctx.beginPath(); ctx.ellipse(-15, -52, 8, 6, -0.25, 0, Math.PI * 2); ctx.fill();
+
+    // Голова и шлем
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath(); ctx.arc(2, -68, 10.5, 0, Math.PI * 2); ctx.fill();
+
+    // Шлем / капюшон
+    ctx.fillStyle = '#1e293b';
+    ctx.strokeStyle = h.trim;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, -70, 12.5, Math.PI * 0.9, Math.PI * 2.15); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Рога / корона
+    if (h.horns) {
+        ctx.strokeStyle = h.trim; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(-6, -79); ctx.quadraticCurveTo(-18, -94, -22, -84); ctx.stroke();
+    }
+
+    // Нимб (Архимаг / Легенда)
+    if (h.halo) {
+        ctx.strokeStyle = '#fef08a'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.ellipse(-10, -86, 6, 15, 0.25, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Светящиеся глаза
+    ctx.fillStyle = h.accent;
+    ctx.shadowColor = h.accent; ctx.shadowBlur = 8;
+    ctx.fillRect(4, -71, 6, 2.5);
+    ctx.shadowBlur = 0;
+
+    // Оружие с анимацией удара
+    ctx.save();
+    ctx.translate(12, -44);
+    const swing = attackPhase > 0 ? -0.6 + Math.sin(attackPhase * Math.PI) * 1.9 : Math.sin(time * 3 + h.num) * 0.08;
+    ctx.rotate(swing);
+
+    if (h.weapon === 'staff' || h.weapon === 'orb') {
+        ctx.strokeStyle = '#78350f'; ctx.lineWidth = 3.5;
+        ctx.beginPath(); ctx.moveTo(0, 22); ctx.lineTo(6, -34); ctx.stroke();
+        ctx.fillStyle = h.accent; ctx.shadowColor = h.accent; ctx.shadowBlur = 14;
+        ctx.beginPath(); ctx.arc(6, -38, 7.5, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+    } else if (h.weapon === 'bow') {
+        ctx.strokeStyle = '#d97706'; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.arc(4, -6, 22, -1.1, 1.1); ctx.stroke();
+        ctx.strokeStyle = h.accent; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(4, -6); ctx.lineTo(30, -6); ctx.stroke();
+    } else {
+        const len = h.weapon === 'greatsword' || h.weapon === 'lance' ? 46 : 34;
+        const grad = ctx.createLinearGradient(0, 0, len, -len * 0.45);
+        grad.addColorStop(0, h.trim); grad.addColorStop(1, h.accent);
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.moveTo(0, -3); ctx.lineTo(len, -12); ctx.lineTo(len - 6, 4); ctx.lineTo(0, 4); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+}
+
+function drawCinematicMonster(ctx, tCfg, isBoss, x, y, time, hitFlash, diePhase) {
+    ctx.save();
+    const sc = isBoss ? 1.24 : 1.0;
+    const deathScale = diePhase > 0 ? Math.max(0.05, 1 - diePhase) : 1;
+    const shakeX = hitFlash > 0 ? Math.sin(hitFlash * 45) * 9 : 0;
+    const bob = Math.sin(time * 2.8) * 5;
+    ctx.translate(x + shakeX, y + bob);
+    ctx.scale(sc * deathScale, sc * deathScale);
+    if (diePhase > 0) ctx.globalAlpha = 1 - diePhase;
+
+    // Тень
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath(); ctx.ellipse(0, 6, 44, 11, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Аура босса
+    if (isBoss) {
+        const g = ctx.createRadialGradient(0, -48, 12, 0, -48, 82);
+        g.addColorStop(0, 'rgba(239,68,68,0.42)');
+        g.addColorStop(1, 'transparent');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, -48, 82, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Тело монстра
+    const bg = ctx.createLinearGradient(-40, -105, 40, 6);
+    bg.addColorStop(0, hitFlash > 0 ? '#ffffff' : tCfg.orb);
+    bg.addColorStop(0.35, hitFlash > 0 ? '#ffffff' : tCfg.ground);
+    bg.addColorStop(1, '#090510');
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = tCfg.pColor;
+    ctx.lineWidth = isBoss ? 3.2 : 2;
+    ctx.beginPath();
+    ctx.moveTo(-36, 4);
+    ctx.quadraticCurveTo(-48, -56, -24, -92);
+    ctx.quadraticCurveTo(0, -112, 24, -92);
+    ctx.quadraticCurveTo(48, -56, 36, 4);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Корона босса
+    if (isBoss) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(-22, -98); ctx.lineTo(-16, -122); ctx.lineTo(-5, -108);
+        ctx.lineTo(0, -128); ctx.lineTo(6, -108); ctx.lineTo(17, -122); ctx.lineTo(22, -98);
+        ctx.closePath(); ctx.fill();
+    }
+
+    // Уникальный силуэт босса каждой территории: рога, крылья, руны и короны.
+    if (isBoss) {
+        const bossId = tCfg.id;
+        ctx.save();
+        ctx.strokeStyle = tCfg.pColor; ctx.fillStyle = tCfg.orb; ctx.lineWidth = 4;
+        ctx.shadowColor = tCfg.orb; ctx.shadowBlur = 12;
+        if (bossId === 'whisper') { // ветви древнего Энта
+            ctx.beginPath(); ctx.moveTo(-22,-83); ctx.quadraticCurveTo(-55,-120,-48,-139); ctx.moveTo(22,-83); ctx.quadraticCurveTo(55,-120,48,-139); ctx.moveTo(-42,-113); ctx.lineTo(-63,-126); ctx.moveTo(42,-113); ctx.lineTo(63,-126); ctx.stroke();
+        } else if (bossId === 'ash' || bossId === 'lava') { // огненные гребни
+            ctx.beginPath(); ctx.moveTo(-22,-94); ctx.lineTo(-35,-133+Math.sin(time*5)*4); ctx.lineTo(-8,-111); ctx.lineTo(0,-145+Math.sin(time*5+1)*5); ctx.lineTo(12,-110); ctx.lineTo(36,-134+Math.sin(time*5+2)*4); ctx.lineTo(22,-94); ctx.fill();
+        } else if (bossId === 'frost') { // ледяная корона
+            ctx.beginPath(); ctx.moveTo(-25,-96); ctx.lineTo(-32,-133); ctx.lineTo(-12,-112); ctx.lineTo(0,-145); ctx.lineTo(12,-112); ctx.lineTo(32,-133); ctx.lineTo(25,-96); ctx.stroke();
+        } else if (bossId === 'shadow' || bossId === 'crypt') { // костяные крылья
+            ctx.beginPath(); ctx.moveTo(-28,-70); ctx.lineTo(-72,-108); ctx.lineTo(-58,-63); ctx.lineTo(-82,-83); ctx.lineTo(-54,-34); ctx.moveTo(28,-70); ctx.lineTo(72,-108); ctx.lineTo(58,-63); ctx.lineTo(82,-83); ctx.lineTo(54,-34); ctx.stroke();
+        } else if (bossId === 'ruins' || bossId === 'spire') { // кольцо рун
+            ctx.beginPath(); ctx.ellipse(0,-74,62,77,Math.sin(time)*.08,0,Math.PI*2); ctx.stroke();
+            for(let r=0;r<6;r++){const a=time*.35+r*Math.PI/3;ctx.beginPath();ctx.arc(Math.cos(a)*62,-74+Math.sin(a)*77,3,0,Math.PI*2);ctx.fill();}
+        } else if (bossId === 'storm' || bossId === 'dawn') { // энергетические перья
+            for(let w=-1;w<=1;w+=2){ctx.beginPath();ctx.moveTo(w*24,-70);ctx.quadraticCurveTo(w*82,-125+Math.sin(time*4)*7,w*75,-25);ctx.quadraticCurveTo(w*52,-48,w*24,-45);ctx.stroke();}
+        } else if (bossId === 'mire') { // щупальца
+            for(let q=0;q<4;q++){const side=q%2?1:-1;ctx.beginPath();ctx.moveTo(side*25,-30);ctx.quadraticCurveTo(side*(55+q*4),-12+Math.sin(time*3+q)*12,side*(66+q*4),-52);ctx.stroke();}
+        } else if (bossId === 'throne') { // сломанный нимб короля Бездны
+            ctx.beginPath();ctx.ellipse(0,-132,48,14,Math.sin(time)*.04,Math.PI,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(-42,-132);ctx.lineTo(-55,-151);ctx.moveTo(0,-146);ctx.lineTo(0,-165);ctx.moveTo(42,-132);ctx.lineTo(55,-151);ctx.stroke();
+        } else if (bossId === 'lava') {
+            ctx.beginPath();ctx.ellipse(0,-45,58+Math.sin(time*4)*4,72,0,0,Math.PI*2);ctx.stroke();
+        }
+        ctx.shadowBlur = 0; ctx.restore();
+    }
+
+    // Глаза
+    ctx.fillStyle = '#fef08a';
+    ctx.shadowColor = tCfg.pColor; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(-14, -64, 6, 0, Math.PI * 2); ctx.arc(14, -64, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Пасть
+    ctx.strokeStyle = tCfg.pColor; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-18, -36); ctx.lineTo(-7, -43); ctx.lineTo(0, -34); ctx.lineTo(8, -43); ctx.lineTo(18, -36); ctx.stroke();
+
+    ctx.restore();
+}
+
+/* =====================================================================
+ * 2. ЗВУКОВОЙ ДВИЖОК (Web Audio API)
+ * ===================================================================== */
+const Sound = {
+    ctx: null, enabled: true,
+    init() {
+        if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    },
+    tone(freq, type, dur, vol = 0.05, slide = null) {
+        if (!this.enabled || !this.ctx) return;
+        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        if (slide) o.frequency.exponentialRampToValueAtTime(slide, this.ctx.currentTime + dur);
+        g.gain.setValueAtTime(vol, this.ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(); o.stop(this.ctx.currentTime + dur);
+    },
+    hit() { this.init(); this.tone(175 + Math.random() * 45, 'triangle', 0.05, 0.045, 70); },
+    crit() { this.init(); this.tone(580, 'sawtooth', 0.12, 0.075, 135); },
+    coin() { this.init(); this.tone(980, 'sine', 0.05, 0.03); setTimeout(() => this.tone(1380, 'sine', 0.08, 0.03), 36); },
+    buy() { this.init(); this.tone(440, 'triangle', 0.06, 0.05); setTimeout(() => this.tone(740, 'triangle', 0.09, 0.05), 46); },
+    skill() { this.init(); this.tone(250, 'sawtooth', 0.24, 0.07, 920); },
+    soul() { this.init(); this.tone(660, 'sine', 0.12, 0.055); setTimeout(() => this.tone(1020, 'sine', 0.18, 0.055), 70); },
+    bossWin() { this.init(); [440, 554, 659, 880].forEach((f, i) => setTimeout(() => this.tone(f, 'triangle', 0.16, 0.065), i * 65)); }
+};
+
+/* =====================================================================
+ * 3. КОРОЛЕВСТВО (12 ТЕРРИТОРИЙ), РЕЛИКВИИ И КВЕСТЫ ОСВОБОЖДЕНИЯ
+ * ===================================================================== */
+const HERO_UPG_CFG = [
+    { id: 'sword', name: 'Клинок Королевства', desc: '+урон клика', baseCost: 10, mult: 1.21 },
+    { id: 'critChance', name: 'Зоркий Глаз', desc: '+2% крит. шанс', baseCost: 140, mult: 1.62, max: 30 },
+    { id: 'critMult', name: 'Ярость Титана', desc: '+0.5x крит. урон', baseCost: 260, mult: 1.72, max: 25 },
+    { id: 'goldBonus', name: 'Казна Короля', desc: '+15% к золоту', baseCost: 200, mult: 1.52, max: 35 },
+    { id: 'combo', name: 'Боевое Комбо', desc: '+10% к силе тапа', baseCost: 350, mult: 1.58, max: 25 }
+];
+
+const RELICS_CFG = [
+    { id: 'rageAm', name: 'Амулет Ярости', desc: '+25% к урону клика', baseCost: 2, mult: 1.6 },
+    { id: 'midasCup', name: 'Кубок Мидаса', desc: '+25% к золоту', baseCost: 2, mult: 1.6 },
+    { id: 'deathEye', name: 'Око Смерти', desc: '+0.4x крит. урон', baseCost: 3, mult: 1.7 },
+    { id: 'soulOrb', name: 'Сфера Душ', desc: '+1 душа с босса', baseCost: 4, mult: 2.0 },
+    { id: 'chrono', name: 'Хроно-Стекло', desc: '-6% перезарядка умений', baseCost: 3, mult: 1.8, max: 10 },
+    { id: 'banner', name: 'Знамя 50 Героев', desc: '+25% к УВС отряда', baseCost: 2, mult: 1.65 }
+];
+
+const TERRITORIES_CFG = [
+    { id: 'whisper',   name: 'Окраины Шёпота',   skyTop: '#071a14', skyMid: '#12382b', ground: '#06120e', orb: '#4ade80', pColor: '#86efac', reqSouls: 4,  bonusType: 'dps',    bonusVal: 15, bonusText: '+15% к УВС',        monsters: ['Лесной Гоблин', 'Оборотень'], boss: 'Древний Энт' },
+    { id: 'ash',       name: 'Пепельные Пустоши', skyTop: '#240b08', skyMid: '#4c1811', ground: '#180604', orb: '#fb923c', pColor: '#fdba74', reqSouls: 7,  bonusType: 'gold',   bonusVal: 20, bonusText: '+20% к золоту',     monsters: ['Пепельный Голем', 'Бес'], boss: 'Демон Пепла' },
+    { id: 'frost',     name: 'Ледяной Пик',       skyTop: '#081928', skyMid: '#133a57', ground: '#06111c', orb: '#38bdf8', pColor: '#bae6fd', reqSouls: 10, bonusType: 'crit',   bonusVal: 8,  bonusText: '+8% к криту',       monsters: ['Морозный Дух', 'Йети'], boss: 'Король Мороза' },
+    { id: 'shadow',    name: 'Цитадель Теней',    skyTop: '#150826', skyMid: '#2d114d', ground: '#0c0416', orb: '#c084fc', pColor: '#e879f9', reqSouls: 13, bonusType: 'tap',    bonusVal: 25, bonusText: '+25% к клику',      monsters: ['Тёмный Рыцарь', 'Тень'], boss: 'Архилич Тьмы' },
+    { id: 'ruins',     name: 'Забытые Руины',     skyTop: '#211808', skyMid: '#483513', ground: '#130e04', orb: '#facc15', pColor: '#fef08a', reqSouls: 16, bonusType: 'souls',  bonusVal: 15, bonusText: '+15% к Душам',      monsters: ['Страж Руин', 'Горгулья'], boss: 'Титан Времени' },
+    { id: 'storm',     name: 'Грозовые Утёсы',    skyTop: '#09152b', skyMid: '#17305c', ground: '#060e1d', orb: '#60a5fa', pColor: '#93c5fd', reqSouls: 20, bonusType: 'skill',  bonusVal: 25, bonusText: '+25% к умениям',    monsters: ['Элементаль Бури', 'Гарпия'], boss: 'Повелитель Грома' },
+    { id: 'mire',      name: 'Топи Забвения',     skyTop: '#091f1a', skyMid: '#164237', ground: '#05120f', orb: '#2dd4bf', pColor: '#99f6e4', reqSouls: 24, bonusType: 'gold',   bonusVal: 30, bonusText: '+30% к золоту',     monsters: ['Болотный Гидра', 'Тролль'], boss: 'Владыка Топей' },
+    { id: 'crypt',     name: 'Катакомбы Костей',  skyTop: '#1c1917', skyMid: '#3f3632', ground: '#0f0d0c', orb: '#e2e8f0', pColor: '#cbd5e1', reqSouls: 28, bonusType: 'dps',    bonusVal: 30, bonusText: '+30% к УВС',        monsters: ['Лич-Воин', 'Жнец'], boss: 'Король Костей' },
+    { id: 'spire',     name: 'Башня Печати',      skyTop: '#1f0d36', skyMid: '#471b75', ground: '#10061c', orb: '#e879f9', pColor: '#f5d0fe', reqSouls: 32, bonusType: 'tap',    bonusVal: 35, bonusText: '+35% к клику',      monsters: ['Страж Печати', 'Фантом'], boss: 'Архимаг Бездны' },
+    { id: 'lava',      name: 'Бездна Лавы',       skyTop: '#2b0808', skyMid: '#631414', ground: '#1d0505', orb: '#ef4444', pColor: '#fca5a5', reqSouls: 36, bonusType: 'skill',  bonusVal: 40, bonusText: '+40% к умениям',    monsters: ['Адский Пёс', 'Ифрит'], boss: 'Титан Лавы' },
+    { id: 'dawn',      name: 'Врата Рассвета',    skyTop: '#291d07', skyMid: '#614512', ground: '#171003', orb: '#fbbf24', pColor: '#fef9c3', reqSouls: 42, bonusType: 'souls',  bonusVal: 30, bonusText: '+30% к Душам',      monsters: ['Страж Врат', 'Хранитель'], boss: 'Колосс Рассвета' },
+    { id: 'throne',    name: 'Тронный Зал Бездны',skyTop: '#180729', skyMid: '#3e1266', ground: '#0a0212', orb: '#f43f5e', pColor: '#fde047', reqSouls: 50, bonusType: 'gold',   bonusVal: 60, bonusText: '+60% к золоту и крист.', monsters: ['Падший Лорд', 'Серафим'], boss: 'Владыка Бездны' }
+];
+
+const KINGDOM_QUESTS = [
+    { id: 'q_clear_3',  title: 'Освободитель I',     desc: 'Освободить 3 территории',     check: (s) => countLiberated(s) >= 3,  rewardType: 'crystals', reward: 5 },
+    { id: 'q_clear_6',  title: 'Поход на Север',      desc: 'Освободить 6 территорий',     check: (s) => countLiberated(s) >= 6,  rewardType: 'souls',    reward: 25 },
+    { id: 'q_clear_9',  title: 'Слом Печатей',        desc: 'Освободить 9 территорий',     check: (s) => countLiberated(s) >= 9,  rewardType: 'crystals', reward: 15 },
+    { id: 'q_clear_12', title: 'Король Королевства',  desc: 'Освободить все 12 земель',    check: (s) => countLiberated(s) >= 12, rewardType: 'crystals', reward: 40 },
+    { id: 'q_heroes_15',title: 'Великий Отряд',       desc: 'Нанять 15 разных героев',     check: (s) => Object.values(s.heroes || {}).filter(l => l > 0).length >= 15, rewardType: 'souls', reward: 18 },
+    { id: 'q_heroes_35',title: 'Армия Света',         desc: 'Нанять 35 разных героев',     check: (s) => Object.values(s.heroes || {}).filter(l => l > 0).length >= 35, rewardType: 'crystals', reward: 20 }
+];
+
+function countLiberated(s) {
+    return TERRITORIES_CFG.filter(t => s.territories?.[t.id]?.saved).length;
+}
+
+const DEFAULT_STATE = {
+    gold: 0, totalGold: 0, souls: 0, crystals: 0, stage: 1, maxStage: 1, enemyIndex: 1,
+    activeTerritory: 'whisper',
+    heroes: {}, upgrades: { sword: 1, critChance: 0, critMult: 0, goldBonus: 0, combo: 0 },
+    relics: {},
+    territories: {},
+    claimedQuests: {},
+    stats: { kills: 0, bossKills: 0, skillsUsed: 0, heroUpgrades: 0, crits: 0 },
+    lastSavedAt: Date.now(), soundEnabled: true
+};
+
+let state = loadGame();
+let activeTab = 'squad';
+let buyMode = '1';
+let heroFilter = 'all';
+let siegeFever = 0; // 0..100 (при 100 активируется Осада x2)
+let siegeFeverTimer = 0;
+let currentEnemy = { name: '', maxHp: 10, hp: 10, isBoss: false };
+let bossTimer = 30.0;
+
+const skills = {
+    firestorm: { cd: 0, maxCd: 25, active: 0 },
+    rage:      { cd: 0, maxCd: 30, active: 0, duration: 10 },
+    goldrush:  { cd: 0, maxCd: 40, active: 0, duration: 12 },
+    crit:      { cd: 0, maxCd: 35, active: 0, duration: 8 },
+    lightning: { cd: 0, maxCd: 32, active: 0 },
+    volley:    { cd: 0, maxCd: 38, active: 0, duration: 5 }
+};
+
+// Визуальные триггеры для Canvas
+const fxState = {
+    time: 0,
+    playerAttack: 0,
+    heroAttacks: {},
+    monsterHit: 0,
+    monsterDie: 0,
+    projectiles: [],
+    particles: [],
+    shockwaves: []
+};
+
+/* =====================================================================
+ * 4. РАСЧЁТЫ И БАЛАНС
+ * ===================================================================== */
+function formatNum(num) {
+    if (num < 1000) return Math.floor(num).toString();
+    const s = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];
+    const tier = Math.floor(Math.log10(Math.abs(num)) / 3);
+    const val = num / Math.pow(10, tier * 3);
+    return val.toFixed(val >= 100 ? 0 : val >= 10 ? 1 : 2) + (s[tier] || 'e' + tier * 3);
+}
+
+function getTerrBonus(type) {
+    let pct = 0;
+    for (const t of TERRITORIES_CFG) {
+        if (state.territories[t.id]?.saved && t.bonusType === type) pct += t.bonusVal;
+    }
+    return pct;
+}
+function getCrystalMult() { return 1 + state.crystals * 0.25; }
+function getCdMult() { return Math.max(0.4, 1 - (state.relics.chrono || 0) * 0.06); }
+function getFeverMult() { return siegeFeverTimer > 0 ? 2 : 1; }
+
+function getClickDamage() {
+    const lvl = state.upgrades.sword || 1;
+    const base = lvl * Math.pow(1.09, lvl - 1);
+    const combo = 1 + (state.upgrades.combo || 0) * 0.10;
+    const relic = 1 + (state.relics.rageAm || 0) * 0.25;
+    const terr = 1 + getTerrBonus('tap') / 100;
+    const rage = skills.rage.active > 0 ? 3 : 1;
+    return Math.max(1, Math.floor(base * combo * relic * terr * getCrystalMult() * rage * getFeverMult()));
+}
+
+function getCritChance() {
+    if (skills.crit.active > 0) return 100;
+    return Math.min(95, 5 + (state.upgrades.critChance || 0) * 2 + getTerrBonus('crit'));
+}
+function getCritMult() { return 2.0 + (state.upgrades.critMult || 0) * 0.5 + (state.relics.deathEye || 0) * 0.4; }
+
+function getHeroDpsSingle(h) {
+    const lvl = state.heroes[h.id] || 0;
+    if (lvl <= 0) return 0;
+    let m = 1;
+    if (lvl >= 10) m *= 2;
+    if (lvl >= 25) m *= 2;
+    if (lvl >= 50) m *= 2;
+    if (lvl >= 100) m *= 3;
+    return h.baseDps * lvl * m;
+}
+
+function getTotalDPS() {
+    let dps = 0;
+    for (const h of HEROES_CFG_50) dps += getHeroDpsSingle(h);
+    const relic = 1 + (state.relics.banner || 0) * 0.25;
+    const terr = 1 + getTerrBonus('dps') / 100;
+    const volley = skills.volley.active > 0 ? 3 : 1;
+    return Math.floor(dps * relic * terr * getCrystalMult() * volley * getFeverMult() * (1 + (state.evolutions||0)*0.05) * (1 + (state.guild?.level||0)*0.02) * (1 + (state.gearBag||[]).filter(g=>Object.values(state.gear||{}).includes(g.uid)).reduce((a,g)=>a+g.power,0)/100));
+}
+
+function getGoldMult() {
+    const upg = 1 + (state.upgrades.goldBonus || 0) * 0.15;
+    const relic = 1 + (state.relics.midasCup || 0) * 0.25;
+    const terr = 1 + getTerrBonus('gold') / 100;
+    const rush = skills.goldrush.active > 0 ? 2 : 1;
+    return getCrystalMult() * upg * relic * terr * rush * getFeverMult() * (1 + (state.guild?.level||0)*0.01);
+}
+
+function getBuyPlan(base, mult, curLvl, mode, currency) {
+    const n = mode === '1' ? 1 : mode === '10' ? 10 : mode === '100' ? 100 : null;
+    if (n) {
+        let sum = 0;
+        for (let i = 0; i < n; i++) sum += Math.floor(base * Math.pow(mult, curLvl + i));
+        return { count: n, cost: sum };
+    }
+    let c = 0, sum = 0;
+    while (c < 250) {
+        const nx = Math.floor(base * Math.pow(mult, curLvl + c));
+        if (sum + nx > currency) break;
+        sum += nx; c++;
+    }
+    return c === 0 ? { count: 1, cost: Math.floor(base * Math.pow(mult, curLvl)) } : { count: c, cost: sum };
+}
+
+function calcPrestigeCrystals() {
+    if (state.maxStage < 4) return 0;
+    const bonus = 1 + (state.territories.throne?.saved ? 0.6 : 0);
+    return Math.floor(Math.pow(state.maxStage - 2, 1.5) * bonus);
+}
+
+/* =====================================================================
+ * 5. ЦИКЛ CANVAS-АНИМАЦИИ (60 FPS)
+ * ===================================================================== */
+function startCanvasLoop() {
+    const canvas = document.getElementById('arena-canvas');
+    const ctx = canvas.getContext('2d');
+    const playerHero = HEROES_CFG_50[0];
+
+    function resize() {
+        const r = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(r.width * dpr));
+        canvas.height = Math.max(1, Math.floor(r.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    let last = performance.now();
+    function frame(now) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        fxState.time += dt;
+
+        const w = canvas.clientWidth, h = canvas.clientHeight;
+        const tCfg = TERRITORIES_CFG.find(t => t.id === state.activeTerritory) || TERRITORIES_CFG[0];
+
+        // Небо и параллакс-горы
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, tCfg.skyTop);
+        sky.addColorStop(0.65, tCfg.skyMid);
+        sky.addColorStop(1, tCfg.ground);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        // Луна / портал
+        const glow = ctx.createRadialGradient(w * 0.78, h * 0.24, 6, w * 0.78, h * 0.24, 72);
+        glow.addColorStop(0, tCfg.orb + 'cc');
+        glow.addColorStop(1, 'transparent');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(w * 0.78, h * 0.24, 72, 0, Math.PI * 2); ctx.fill();
+
+        // Горы
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.beginPath();
+        ctx.moveTo(0, h * 0.76); ctx.lineTo(w * 0.22, h * 0.52); ctx.lineTo(w * 0.52, h * 0.72);
+        ctx.lineTo(w * 0.8, h * 0.48); ctx.lineTo(w, h * 0.74); ctx.lineTo(w, h); ctx.lineTo(0, h);
+        ctx.closePath(); ctx.fill();
+
+        // Земля
+        const groundY = h * 0.85;
+        ctx.fillStyle = tCfg.ground;
+        ctx.fillRect(0, groundY, w, h - groundY);
+
+        // Атмосферные частицы
+        if (Math.random() < 0.35) {
+            fxState.particles.push({
+                x: Math.random() * w, y: groundY - Math.random() * 12,
+                vx: (Math.random() - 0.5) * 18, vy: -18 - Math.random() * 28,
+                r: 1.5 + Math.random() * 2.5, life: 1, color: tCfg.pColor
+            });
+        }
+        for (let i = fxState.particles.length - 1; i >= 0; i--) {
+            const p = fxState.particles[i];
+            p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 0.45;
+            if (p.life <= 0) { fxState.particles.splice(i, 1); continue; }
+            ctx.globalAlpha = Math.max(0, p.life);
+            ctx.fillStyle = p.color;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Топ-8 самых сильных нанятых героев на поле боя
+        const activeHeroes = HEROES_CFG_50
+            .filter(hr => (state.heroes[hr.id] || 0) > 0)
+            .sort((a, b) => b.num - a.num)
+            .slice(0, 8);
+
+        const monsterX = w * 0.76, monsterY = groundY;
+        activeHeroes.forEach((hr, idx) => {
+            const hx = w * (0.09 + (idx % 4) * 0.085);
+            const hy = groundY - (idx >= 4 ? 26 : 0);
+            const atk = fxState.heroAttacks[hr.id] || 0;
+            if (atk > 0) fxState.heroAttacks[hr.id] = Math.max(0, atk - dt * 3.5);
+            drawCinematicHero(ctx, hr, hx, hy, 0.78, fxState.time, atk, false);
+        });
+
+        // Главный Герой (Игрок)
+        if (fxState.playerAttack > 0) fxState.playerAttack = Math.max(0, fxState.playerAttack - dt * 4.5);
+        drawCinematicHero(ctx, playerHero, w * 0.45, groundY + 4, 1.04, fxState.time, fxState.playerAttack, true);
+
+        // Монстр / Босс
+        if (fxState.monsterHit > 0) fxState.monsterHit = Math.max(0, fxState.monsterHit - dt * 5.5);
+        if (fxState.monsterDie > 0) fxState.monsterDie = Math.min(1, fxState.monsterDie + dt * 4.2);
+        drawCinematicMonster(ctx, tCfg, currentEnemy.isBoss, monsterX, monsterY, fxState.time, fxState.monsterHit, fxState.monsterDie);
+
+        // Снаряды
+        for (let i = fxState.projectiles.length - 1; i >= 0; i--) {
+            const pr = fxState.projectiles[i];
+            pr.t += dt * 4.2;
+            const px = pr.sx + (monsterX - pr.sx) * pr.t;
+            const py = pr.sy + (monsterY - 48 - pr.sy) * pr.t - Math.sin(pr.t * Math.PI) * 24;
+            ctx.fillStyle = pr.color;
+            ctx.shadowColor = pr.color; ctx.shadowBlur = 12;
+            ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0;
+            if (pr.t >= 1) fxState.projectiles.splice(i, 1);
+        }
+
+        // Ударные волны
+        for (let i = fxState.shockwaves.length - 1; i >= 0; i--) {
+            const sw = fxState.shockwaves[i];
+            sw.r += dt * 165; sw.alpha -= dt * 2.6;
+            if (sw.alpha <= 0) { fxState.shockwaves.splice(i, 1); continue; }
+            ctx.strokeStyle = sw.color; ctx.globalAlpha = sw.alpha; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(monsterX, monsterY - 48, sw.r, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+ * 6. БОЕВАЯ ЛОГИКА, ОСАДА И ВКЛАДКИ
+ * ===================================================================== */
+function triggerHeroVolley() {
+    const canvas = document.getElementById('arena-canvas');
+    const w = canvas.clientWidth || 400, h = canvas.clientHeight || 240, groundY = h * 0.85;
+    const activeHeroes = HEROES_CFG_50
+        .filter(hr => (state.heroes[hr.id] || 0) > 0)
+        .sort((a, b) => b.num - a.num)
+        .slice(0, 8);
+    activeHeroes.forEach((hr, idx) => {
+        fxState.heroAttacks[hr.id] = 1;
+        fxState.projectiles.push({
+            sx: w * (0.09 + (idx % 4) * 0.085) + 12,
+            sy: groundY - (idx >= 4 ? 26 : 0) - 44,
+            t: 0, color: hr.proj
+        });
+    });
+}
+
+function spawnEnemy() {
+    const tCfg = TERRITORIES_CFG.find(t => t.id === state.activeTerritory) || TERRITORIES_CFG[0];
+    const isBoss = state.enemyIndex === 10;
+    const baseHp = 12 * Math.pow(1.42, state.stage - 1);
+    currentEnemy = {
+        name: isBoss ? tCfg.boss : tCfg.monsters[Math.floor(Math.random() * tCfg.monsters.length)],
+        maxHp: Math.floor(isBoss ? baseHp * 5.2 : baseHp),
+        hp: Math.floor(isBoss ? baseHp * 5.2 : baseHp),
+        isBoss
+    };
+    fxState.monsterDie = 0;
+    if (isBoss) bossTimer = 30.0;
+    document.getElementById('ui-territory-label').textContent = tCfg.name;
+    document.getElementById('ui-monster-name').textContent = currentEnemy.name;
+    document.getElementById('ui-boss-badge').classList.toggle('hidden', !isBoss);
+    document.getElementById('ui-boss-timer-container').classList.toggle('hidden', !isBoss);
+    updateHpBar();
+}
+
+function dealDamage(amount, isCrit = false, x = null, y = null, fromDps = false) {
+    if (amount <= 0 || currentEnemy.hp <= 0) return;
+    currentEnemy.hp -= amount;
+    if (!fromDps || isCrit) fxState.monsterHit = 1;
+    if (x !== null && y !== null) {
+        const arena = document.getElementById('battle-arena'), r = arena.getBoundingClientRect();
+        const d = document.createElement('div');
+        d.className = 'floating-dmg';
+        d.textContent = formatNum(amount) + (isCrit ? '!' : '');
+        d.style.cssText = `left:${x - r.left + (Math.random() * 24 - 12)}px;top:${y - r.top - 8}px;color:${isCrit ? '#fbbf24' : '#ffffff'};font-size:${isCrit ? '1.6rem' : '1.08rem'};`;
+        arena.appendChild(d);
+        setTimeout(() => d.remove(), 740);
+    }
+    if (isCrit) {
+        const app = document.getElementById('app-container');
+        app.classList.remove('shake-crit'); void app.offsetWidth; app.classList.add('shake-crit');
+        fxState.shockwaves.push({ r: 12, alpha: 0.9, color: '#fbbf24' });
+        Sound.crit();
+    } else if (!fromDps) Sound.hit();
+
+    if (currentEnemy.hp <= 0) onEnemyDefeated();
+    else updateHpBar();
+}
+
+function onEnemyDefeated() {
+    fxState.monsterDie = 0.05;
+    state.stats.kills++; if(state.daily) state.daily.kills=(state.daily.kills||0)+1;
+    siegeFever = Math.min(100, siegeFever + (currentEnemy.isBoss ? 35 : 10));
+    if (siegeFever >= 100 && siegeFeverTimer <= 0) {
+        siegeFever = 0; siegeFeverTimer = 12;
+        showToast('ОСАДА КОРОЛЕВСТВА x2 УРОН И ЗОЛОТО!');
+    }
+
+    const tId = state.activeTerritory;
+    if (!state.territories[tId]) state.territories[tId] = { bossSouls: 0, saved: false };
+
+    const baseGold = 8 * Math.pow(1.38, state.stage - 1);
+    const reward = Math.floor((currentEnemy.isBoss ? baseGold * 6 : baseGold) * getGoldMult());
+    state.gold += reward; state.totalGold += reward;
+
+    if (currentEnemy.isBoss) {
+        Sound.bossWin();
+        const rawSouls = 2 + Math.floor(state.stage / 3) + (state.relics.soulOrb || 0);
+        const drop = Math.floor(rawSouls * (1 + getTerrBonus('souls') / 100));
+        state.souls += drop; state.stats.bossKills++; if(state.daily) state.daily.bosses=(state.daily.bosses||0)+1;
+        state.territories[tId].bossSouls = (state.territories[tId].bossSouls || 0) + drop;
+        const tCfg = TERRITORIES_CFG.find(x => x.id === tId);
+        if (!state.territories[tId].saved && state.territories[tId].bossSouls >= tCfg.reqSouls) {
+            state.territories[tId].saved = true;
+            showToast(`${tCfg.name} ОСВОБОЖДЕНА! ${tCfg.bonusText}`);
+        } else {
+            showToast(`Босс повержен! +${drop} Душ`);
+        }
+        state.stage++;
+        if (state.stage > state.maxStage) state.maxStage = state.stage;
+        state.enemyIndex = 1;
+    } else {
+        Sound.coin(); state.enemyIndex++;
+    }
+    updateTopBar();
+    setTimeout(() => { spawnEnemy(); if (activeTab === 'kingdom') renderTabContent(); }, 220);
+}
+
+function useSkill(name) {
+    const sk = skills[name];
+    if (!sk || sk.cd > 0) return;
+    sk.cd = sk.maxCd * getCdMult();
+    state.stats.skillsUsed++;
+    Sound.skill();
+    const skillMult = 1 + getTerrBonus('skill') / 100;
+    const arena = document.getElementById('battle-arena'), r = arena.getBoundingClientRect();
+    const cx = r.left + r.width * 0.74, cy = r.top + r.height * 0.52;
+
+    if (name === 'firestorm') {
+        const ov = document.createElement('div'); ov.className = 'vfx-fire'; arena.appendChild(ov); setTimeout(() => ov.remove(), 580);
+        dealDamage(Math.max(40, Math.floor((getClickDamage() * 16 + getTotalDPS() * 6) * skillMult)), true, cx, cy);
+        showToast('Огненный Шторм!');
+    } else if (name === 'lightning') {
+        const ov = document.createElement('div'); ov.className = 'vfx-lightning'; arena.appendChild(ov); setTimeout(() => ov.remove(), 420);
+        dealDamage(Math.max(60, Math.floor((getClickDamage() * 26 + getTotalDPS() * 8) * skillMult)), true, cx, cy);
+        showToast('Удар Молнии!');
+    } else {
+        sk.active = sk.duration;
+        document.getElementById(`skill-${name}`).classList.add('skill-active-glow');
+        updateTopBar();
+        const txt = { rage: 'Ярость Клинка x3!', goldrush: 'Золотая Лихорадка x2!', crit: '100% Крит активен!', volley: 'Ливень Стрел (3x УВС)!' };
+        showToast(txt[name]);
+    }
+}
+
+function updateTopBar() {
+    const libCount = countLiberated(state);
+    document.getElementById('ui-lib-pct').textContent = `${Math.floor((libCount / TERRITORIES_CFG.length) * 100)}%`;
+    document.getElementById('ui-fever-badge').classList.toggle('hidden', siegeFeverTimer <= 0);
+    document.getElementById('ui-stage').textContent = state.stage;
+    document.getElementById('ui-enemy-progress').textContent = `${state.enemyIndex}/10`;
+    document.getElementById('ui-souls').textContent = formatNum(state.souls);
+    document.getElementById('ui-crystals').textContent = formatNum(state.crystals);
+    document.getElementById('ui-gold').textContent = formatNum(state.gold);
+    document.getElementById('ui-dps').textContent = formatNum(getTotalDPS());
+    document.getElementById('ui-click-dmg').textContent = formatNum(getClickDamage());
+
+    const hasClaimable = KINGDOM_QUESTS.some(q => !state.claimedQuests[q.id] && q.check(state));
+    document.getElementById('badge-quest').classList.toggle('hidden', !hasClaimable);
+}
+
+function updateHpBar() {
+    const pct = Math.max(0, Math.min(100, (currentEnemy.hp / currentEnemy.maxHp) * 100));
+    document.getElementById('ui-hp-bar').style.width = `${pct}%`;
+    document.getElementById('ui-hp-text').textContent = `${formatNum(Math.max(0, Math.ceil(currentEnemy.hp)))} / ${formatNum(currentEnemy.maxHp)}`;
+
+    const tCfg = TERRITORIES_CFG.find(t => t.id === state.activeTerritory) || TERRITORIES_CFG[0];
+    const p = state.territories[tCfg.id] || { bossSouls: 0, saved: false };
+    const cpct = p.saved ? 100 : Math.min(100, Math.floor((p.bossSouls / tCfg.reqSouls) * 100));
+    document.getElementById('ui-clear-bar').style.width = `${cpct}%`;
+    document.getElementById('ui-clear-text').textContent = p.saved ? '100%' : `${cpct}%`;
+}
+
+function openCodex(h) {
+    document.getElementById('codex-rank').textContent = `${h.rankName} • ${h.archTitle}`;
+    document.getElementById('codex-name').textContent = h.name;
+    document.getElementById('codex-dps').textContent = `УВС: ${formatNum(Math.floor(getHeroDpsSingle(h) * getCrystalMult()))}`;
+    document.getElementById('codex-lore').textContent = h.lore;
+    const c = document.getElementById('codex-canvas');
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, c.width, c.height);
+    drawCinematicHero(ctx, h, 80, 145, 1.55, 0.8, 0.35, false);
+    document.getElementById('modal-hero-codex').classList.remove('hidden');
+}
+
+function renderTabContent() {
+    const box = document.getElementById('tab-content');
+    box.innerHTML = '';
+
+    if (activeTab === 'squad') {
+        const bar = document.createElement('div');
+        bar.className = 'flex flex-wrap items-center justify-between gap-1 px-0.5 mb-1';
+        bar.innerHTML = `
+            <select id="hero-rank-filter" class="bg-slate-900 border border-purple-700/60 text-[10px] font-bold text-purple-200 rounded-lg px-1.5 py-0.5">
+                <option value="all">Все 50 героев</option>
+                ${RANKS.map((r, i) => `<option value="${i}" ${heroFilter === String(i) ? 'selected' : ''}>${r.name}</option>`).join('')}
+            </select>
+            <div class="flex gap-1">${['1', '10', '100', 'max'].map(m => `<button data-bm="${m}" class="px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold uppercase ${buyMode === m ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-400'}">${m === 'max' ? 'MAX' : 'x' + m}</button>`).join('')}</div>`;
+        box.appendChild(bar);
+        bar.querySelector('#hero-rank-filter').addEventListener('change', (e) => { heroFilter = e.target.value; renderTabContent(); });
+        bar.querySelectorAll('[data-bm]').forEach(b => b.addEventListener('click', () => { buyMode = b.dataset.bm; renderTabContent(); }));
+
+        const list = HEROES_50.filter(h => heroFilter === 'all' || h.rankIdx === Number(heroFilter));
+        list.forEach(h => {
+            const lvl = state.heroes[h.id] || 0;
+            const plan = getBuyPlan(h.baseCost, h.mult, lvl, buyMode, state.gold);
+            const can = state.gold >= plan.cost;
+            const card = document.createElement('div');
+            card.className = 'flex items-center justify-between bg-[#18122d] border border-purple-900/60 rounded-xl p-1.5 gap-2';
+            card.innerHTML = `
+                <button data-codex="${h.id}" class="w-10 h-10 rounded-lg bg-[#0c081a] border border-amber-400/30 flex items-center justify-center shrink-0 text-[10px] font-black text-amber-300" title="Осмотр">#${h.num}</button>
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-1"><span class="font-bold text-[11px] text-white truncate">${h.name}</span><span class="text-[9px] font-bold bg-purple-900 text-purple-200 px-1 rounded">Ур.${lvl}</span></div>
+                    <div class="text-[10px] text-emerald-300 font-semibold">УВС: ${formatNum(Math.floor(getHeroDpsSingle(h) * getCrystalMult()))}</div>
+                </div>
+                <button ${!can ? 'disabled' : ''} data-bh="${h.id}" class="rpg-btn shrink-0 px-2 py-1 rounded-xl font-extrabold text-[10px] min-w-[70px] flex flex-col items-center ${can ? 'bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 shadow' : 'bg-slate-800/80 text-slate-500'}"><span>+${plan.count}</span><span class="text-[9px]">${formatNum(plan.cost)}</span></button>`;
+            box.appendChild(card);
+        });
+        box.querySelectorAll('[data-codex]').forEach(btn => btn.addEventListener('click', () => {
+            const h = HEROES_50.find(x => x.id === btn.dataset.codex);
+            if (h) openCodex(h);
+        }));
+        box.querySelectorAll('[data-bh]').forEach(btn => btn.addEventListener('click', () => {
+            const h = HEROES_50.find(x => x.id === btn.dataset.bh);
+            const plan = getBuyPlan(h.baseCost, h.mult, state.heroes[h.id] || 0, buyMode, state.gold);
+            if (state.gold >= plan.cost) {
+                state.gold -= plan.cost; state.heroes[h.id] = (state.heroes[h.id] || 0) + plan.count;
+                state.stats.heroUpgrades += plan.count; if(state.daily) state.daily.heroes=(state.daily.heroes||0)+plan.count;
+                Sound.buy(); updateTopBar(); renderTabContent();
+            }
+        }));
+    } else if (activeTab === 'kingdom') {
+        const lib = countLiberated(state);
+        const hdr = document.createElement('div');
+        hdr.className = 'bg-gradient-to-r from-purple-950/90 to-amber-950/60 border border-amber-500/40 rounded-xl p-2 flex items-center justify-between';
+        hdr.innerHTML = `<div><div class="text-[11px] font-extrabold text-amber-300">Освобождение Королевства</div><div class="text-[10px] text-slate-300">Зачищено земель: <span class="text-white font-bold">${lib} / ${TERRITORIES_CFG.length}</span></div></div><div class="text-sm font-black text-cyan-300">${Math.floor((lib / TERRITORIES_CFG.length) * 100)}%</div>`;
+        box.appendChild(hdr);
+
+        const qh = document.createElement('div'); qh.className = 'text-[10px] font-extrabold uppercase text-amber-300 px-1 pt-0.5'; qh.textContent = 'Квесты Освобождения'; box.appendChild(qh);
+        KINGDOM_QUESTS.forEach(q => {
+            const claimed = !!state.claimedQuests[q.id];
+            const ready = !claimed && q.check(state);
+            const c = document.createElement('div');
+            c.className = 'bg-[#18122d] border border-purple-900/60 rounded-xl p-2 flex items-center justify-between gap-2';
+            c.innerHTML = `<div class="min-w-0 flex-1"><div class="text-xs font-bold text-white truncate">${q.title}</div><div class="text-[10px] text-slate-300">${q.desc} • +${q.reward} ${q.rewardType === 'crystals' ? 'крист.' : 'Душ'}</div></div>
+                <button ${!ready ? 'disabled' : ''} data-kq="${q.id}" class="rpg-btn shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-extrabold ${claimed ? 'bg-emerald-950 text-emerald-400' : ready ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-500'}">${claimed ? 'Готово' : ready ? 'Забрать' : 'Цель'}</button>`;
+            box.appendChild(c);
+        });
+        box.querySelectorAll('[data-kq]').forEach(b => b.addEventListener('click', () => {
+            const q = KINGDOM_QUESTS.find(x => x.id === b.dataset.kq);
+            if (!q || state.claimedQuests[q.id] || !q.check(state)) return;
+            state.claimedQuests[q.id] = true;
+            if (q.rewardType === 'crystals') state.crystals += q.reward; else state.souls += q.reward;
+            Sound.bossWin(); showToast(`Награда получена: +${q.reward}!`); updateTopBar(); renderTabContent();
+        }));
+
+        const th = document.createElement('div'); th.className = 'text-[10px] font-extrabold uppercase text-cyan-300 px-1 pt-1'; th.textContent = 'Карта 12 Территорий'; box.appendChild(th);
+        TERRITORIES_CFG.forEach((t, idx) => {
+            const p = state.territories[t.id] || { bossSouls: 0, saved: false };
+            const act = state.activeTerritory === t.id;
+            const pct = p.saved ? 100 : Math.min(100, Math.floor((p.bossSouls / t.reqSouls) * 100));
+            const c = document.createElement('div');
+            c.className = `bg-[#18122d] border ${act ? 'border-amber-400' : 'border-purple-900/60'} rounded-xl p-2 flex flex-col gap-1`;
+            c.innerHTML = `<div class="flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-bold text-white truncate">${idx + 1}. ${t.name} ${p.saved ? '• СПАСЕНА' : ''}</div><div class="text-[10px] text-emerald-300">${t.bonusText}</div></div><button data-st="${t.id}" class="rpg-btn text-[10px] font-bold px-2.5 py-1 rounded-lg ${act ? 'bg-amber-400 text-slate-950' : 'bg-purple-900 text-purple-200'}">${act ? 'Здесь' : 'Поход'}</button></div>
+                ${p.saved ? '' : `<div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden"><div class="h-full bg-cyan-400" style="width:${pct}%"></div></div><div class="text-[9px] text-slate-300">Души с боссов: ${Math.min(p.bossSouls, t.reqSouls)}/${t.reqSouls}</div>`}`;
+            box.appendChild(c);
+        });
+        box.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => { state.activeTerritory = b.dataset.st; spawnEnemy(); renderTabContent(); }));
+    } else if (activeTab === 'hero') {
+        HERO_UPG_CFG.forEach(u => {
+            const lvl = state.upgrades[u.id] || 0, isMax = u.max && lvl >= u.max;
+            const cost = Math.floor(u.baseCost * Math.pow(u.mult, lvl)), can = !isMax && state.gold >= cost;
+            const card = document.createElement('div');
+            card.className = 'flex items-center justify-between bg-[#18122d] border border-purple-900/60 rounded-xl p-2.5 gap-2';
+            card.innerHTML = `<div class="flex-1 min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-xs text-white">${u.name}</span><span class="text-[9px] font-bold bg-rose-900/70 text-rose-200 px-1.5 rounded">Ур.${lvl}${u.max ? '/' + u.max : ''}</span></div><div class="text-[11px] text-amber-300 font-semibold mt-0.5">${u.desc}</div></div>
+                <button ${!can ? 'disabled' : ''} data-bu="${u.id}" class="rpg-btn shrink-0 px-3 py-1.5 rounded-xl font-extrabold text-[11px] min-w-[78px] flex flex-col items-center ${isMax ? 'bg-emerald-950 text-emerald-400' : can ? 'bg-gradient-to-b from-rose-500 to-rose-700 text-white shadow' : 'bg-slate-800/80 text-slate-500'}"><span>${isMax ? 'МАКС' : 'Улучш.'}</span>${isMax ? '' : `<span class="text-[9px]">${formatNum(cost)}</span>`}</button>`;
+            box.appendChild(card);
+        });
+        box.querySelectorAll('[data-bu]').forEach(btn => btn.addEventListener('click', () => {
+            const u = HERO_UPG_CFG.find(x => x.id === btn.dataset.bu);
+            const cost = Math.floor(u.baseCost * Math.pow(u.mult, state.upgrades[u.id] || 0));
+            if (state.gold >= cost) { state.gold -= cost; state.upgrades[u.id] = (state.upgrades[u.id] || 0) + 1; Sound.buy(); updateTopBar(); renderTabContent(); }
+        }));
+    } else if (activeTab === 'relics') {
+        RELICS_CFG.forEach(r => {
+            const lvl = state.relics[r.id] || 0, isMax = r.max && lvl >= r.max;
+            const cost = Math.floor(r.baseCost * Math.pow(r.mult, lvl)), can = !isMax && state.crystals >= cost;
+            const card = document.createElement('div');
+            card.className = 'flex items-center justify-between bg-[#18122d] border border-fuchsia-900/60 rounded-xl p-2.5 gap-2';
+            card.innerHTML = `<div class="flex-1 min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-xs text-white">${r.name}</span><span class="text-[9px] font-bold bg-fuchsia-900/80 text-fuchsia-200 px-1.5 rounded">Ур.${lvl}</span></div><div class="text-[11px] text-fuchsia-300 font-semibold mt-0.5">${r.desc}</div></div>
+                <button ${!can ? 'disabled' : ''} data-br="${r.id}" class="rpg-btn shrink-0 px-3 py-1.5 rounded-xl font-extrabold text-[11px] min-w-[78px] flex flex-col items-center ${isMax ? 'bg-emerald-950 text-emerald-400' : can ? 'bg-gradient-to-b from-fuchsia-500 to-purple-700 text-white shadow' : 'bg-slate-800/80 text-slate-500'}"><span>${isMax ? 'МАКС' : 'Улучш.'}</span>${isMax ? '' : `<span class="text-[9px]">${cost} крист.</span>`}</button>`;
+            box.appendChild(card);
+        });
+        box.querySelectorAll('[data-br]').forEach(btn => btn.addEventListener('click', () => {
+            const r = RELICS_CFG.find(x => x.id === btn.dataset.br);
+            const cost = Math.floor(r.baseCost * Math.pow(r.mult, state.relics[r.id] || 0));
+            if (state.crystals >= cost) { state.crystals -= cost; state.relics[r.id] = (state.relics[r.id] || 0) + 1; Sound.soul(); updateTopBar(); renderTabContent(); }
+        }));
+    } else if (activeTab === 'prestige') {
+        const reward = calcPrestigeCrystals(), can = reward > 0;
+        const p = document.createElement('div');
+        p.className = 'bg-[#18122d] border border-fuchsia-500/40 rounded-2xl p-4 text-center';
+        p.innerHTML = `<h3 class="font-fantasy text-lg font-bold text-fuchsia-300">Возрождение</h3>
+            <p class="text-xs text-slate-300 mt-1 mb-3">Макс. этап: <span class="text-white font-bold">${state.maxStage}</span> • Бонус кристаллов: <span class="text-amber-300 font-bold">+${state.crystals * 25}%</span></p>
+            <div class="bg-[#0a0713] border border-fuchsia-900/60 rounded-xl p-2.5 mb-3"><div class="text-[10px] text-slate-400">Награда за сброс:</div><div class="text-2xl font-black text-fuchsia-300">+${formatNum(reward)} Кристаллов</div>${!can ? '<div class="text-[10px] text-rose-400 mt-0.5">Дойдите до 4 этапа</div>' : ''}</div>
+            <button id="btn-op" ${!can ? 'disabled' : ''} class="rpg-btn w-full py-2.5 rounded-xl font-extrabold text-sm ${can ? 'bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white shadow-lg' : 'bg-slate-800 text-slate-500'}">Возродиться</button>`;
+        box.appendChild(p);
+        const ob = document.getElementById('btn-op');
+        if (ob && can) ob.addEventListener('click', () => { document.getElementById('modal-crystals-reward').textContent = formatNum(reward); document.getElementById('modal-prestige').classList.remove('hidden'); });
+    }
+}
+
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 2100);
+}
+
+/* =====================================================================
+ * 7. СОХРАНЕНИЕ, ОФФЛАЙН-ДОХОД И ЗАПУСК
+ * ===================================================================== */
+const SAVE_KEY = 'kingdom_heroes_50_v1';
+function saveGame() { state.lastSavedAt = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) {} }
+function loadGame() {
+    try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (raw) return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+    } catch (e) {}
+    return JSON.parse(JSON.stringify(DEFAULT_STATE));
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    Sound.enabled = state.soundEnabled !== false;
+    document.getElementById('icon-sound-on').classList.toggle('hidden', !Sound.enabled);
+    document.getElementById('icon-sound-off').classList.toggle('hidden', Sound.enabled);
+
+    const elapsedSec = Math.floor((Date.now() - (state.lastSavedAt || Date.now())) / 1000);
+    const dpsNow = getTotalDPS();
+    if (elapsedSec >= 60 && dpsNow > 0) {
+        const capped = Math.min(elapsedSec, 8 * 3600);
+        const offlineGold = Math.floor(dpsNow * capped * 0.15 * getGoldMult());
+        if (offlineGold > 0) {
+            document.getElementById('offline-time').textContent = Math.floor(capped / 60);
+            document.getElementById('offline-gold').textContent = formatNum(offlineGold);
+            document.getElementById('modal-offline').classList.remove('hidden');
+            document.getElementById('btn-claim-offline').onclick = () => {
+                state.gold += offlineGold; Sound.bossWin();
+                document.getElementById('modal-offline').classList.add('hidden');
+                updateTopBar(); renderTabContent();
+            };
+        }
+    }
+
+    document.getElementById('battle-arena').addEventListener('pointerdown', (e) => {
+        fxState.playerAttack = 1;
+        const isCrit = Math.random() * 100 < getCritChance();
+        if (isCrit) state.stats.crits++;
+        dealDamage(Math.floor(getClickDamage() * (isCrit ? getCritMult() : 1)), isCrit, e.clientX, e.clientY);
+    });
+
+    document.getElementById('btn-close-codex').addEventListener('click', () => document.getElementById('modal-hero-codex').classList.add('hidden'));
+    Object.keys(skills).forEach(k => document.getElementById(`skill-${k}`).addEventListener('click', () => useSkill(k)));
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+        Sound.enabled = !Sound.enabled; state.soundEnabled = Sound.enabled;
+        document.getElementById('icon-sound-on').classList.toggle('hidden', !Sound.enabled);
+        document.getElementById('icon-sound-off').classList.toggle('hidden', Sound.enabled);
+        saveGame();
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.className = 'tab-btn py-2 text-[10px] font-bold text-slate-400 border-b-2 border-transparent transition relative');
+        btn.className = 'tab-btn py-2 text-[10px] font-bold text-amber-300 border-b-2 border-amber-400 bg-purple-950/30 transition relative';
+        renderTabContent();
+    }));
+
+    document.getElementById('btn-cancel-prestige').addEventListener('click', () => document.getElementById('modal-prestige').classList.add('hidden'));
+    document.getElementById('btn-confirm-prestige').addEventListener('click', () => {
+        const reward = calcPrestigeCrystals();
+        if (reward > 0) {
+            state.crystals += reward; state.gold = 0; state.stage = 1; state.enemyIndex = 1;
+            state.heroes = {}; state.upgrades = { sword: 1, critChance: 0, critMult: 0, goldBonus: 0, combo: 0 };
+            Sound.bossWin(); document.getElementById('modal-prestige').classList.add('hidden');
+            spawnEnemy(); updateTopBar(); renderTabContent(); saveGame();
+            showToast(`Возрождение! +${formatNum(reward)} Кристаллов`);
+        }
+    });
+
+    startCanvasLoop();
+    spawnEnemy(); updateTopBar(); renderTabContent();
+
+    let vTimer = 0;
+    setInterval(() => {
+        const dt = 0.1, dps = getTotalDPS();
+        if (siegeFeverTimer > 0) {
+            siegeFeverTimer = Math.max(0, siegeFeverTimer - dt);
+            if (siegeFeverTimer === 0) updateTopBar();
+        }
+        if (dps > 0) {
+            dealDamage(dps * dt, false, null, null, true);
+            vTimer += dt;
+            if (vTimer >= (skills.volley.active > 0 ? 0.35 : 0.95)) { vTimer = 0; triggerHeroVolley(); }
+        }
+        Object.keys(skills).forEach(k => {
+            const sk = skills[k];
+            if (sk.active > 0) {
+                sk.active = Math.max(0, sk.active - dt);
+                if (sk.active === 0) { document.getElementById(`skill-${k}`).classList.remove('skill-active-glow'); updateTopBar(); }
+            }
+            if (sk.cd > 0) {
+                sk.cd = Math.max(0, sk.cd - dt);
+                const el = document.getElementById(`cd-${k}`);
+                el.classList.toggle('hidden', sk.cd <= 0);
+                if (sk.cd > 0) el.textContent = Math.ceil(sk.cd);
+            }
+        });
+        if (currentEnemy.isBoss) {
+            bossTimer -= dt;
+            if (bossTimer <= 0) {
+                bossTimer = 30.0; state.enemyIndex = 9;
+                showToast('Время вышло! Босс сбежал.'); spawnEnemy(); updateTopBar();
+            } else {
+                document.getElementById('ui-boss-timer-bar').style.width = `${(bossTimer / 30) * 100}%`;
+                document.getElementById('ui-boss-timer-text').textContent = `${bossTimer.toFixed(1)}с`;
+            }
+        }
+    }, 100);
+
+    setInterval(saveGame, 5000);
+});
+</script>
+
+<style>
+.adventure-card{background:linear-gradient(135deg,#1c1532,#100d20);border:1px solid rgba(168,85,247,.35);border-radius:14px;padding:11px;margin-bottom:8px}
+.adventure-title{font-size:12px;font-weight:900;color:#fcd34d;margin-bottom:5px}
+.adventure-btn{background:linear-gradient(90deg,#7e22ce,#4f46e5);color:white;border-radius:9px;padding:7px 10px;font-size:11px;font-weight:800}
+.adventure-btn:disabled{opacity:.35;filter:grayscale(1)}
+.adventure-muted{font-size:10px;color:#c4b5fd;line-height:1.45}
+</style>
+<script>
+/* Дополнение: экипировка, эволюция, подземелья, события, достижения и гильдия. */
+(() => {
+  const dayKey=()=>new Date().toISOString().slice(0,10);
+  const defaults={gear:{weapon:0,armor:0,ring:0,amulet:0},gearBag:[],dungeon:{floor:0,best:0},guild:{level:0,xp:0},evolutions:0,adventure:{eventDay:'',eventClaimed:false,eventReadyAt:0,achievements:{}},daily:{date:dayKey(),kills:0,bosses:0,heroes:0,claims:{}}};
+  const merge=()=>{Object.keys(defaults).forEach(k=>{if(state[k]===undefined) state[k]=JSON.parse(JSON.stringify(defaults[k]));});['kills','bosses','heroes'].forEach(k=>{if(state.daily[k]===undefined)state.daily[k]=0;});if(state.daily.date!==dayKey()){state.daily={date:dayKey(),kills:0,bosses:0,heroes:0,claims:{}};} };
+  const esc=(x)=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const storyChapters=[
+    ['Пробуждение под пеплом','Окраины Шёпота','Хранитель приходит в себя среди руин старого дозорного поста. В ладони — расколотая печать, а в голове — чужой шёпот, называющий его по имени, которого он не помнит. Лес вокруг изменился: деревья двигаются, тропы ведут к одним и тем же камням, а на коре проступают лица давно умерших людей.','Первым союзником становится Аэлира, последняя дозорная лунного народа. Она узнаёт знак на печати и понимает: Орден Хранителей не исчез бесследно. Следопыт, заражённый шёпотом, просит не бросать его. Решение Хранителя станет первой записью в новых Хрониках.'],
+    ['Песнь корней','Пепельные Пустоши','Следы ведут к древнему лесному святилищу, где корни оплели целый город. Древний Энт не нападает первым — он проверяет, помнит ли пришедший клятву Хранителей. В его древесной памяти сохранился фрагмент Великой Тишины.','Из видения становится ясно: бедствие началось не с вторжения армии, а с того, что кто-то вырвал страницу из самой истории мира. Энт отдаёт герою семя живого древа — первый ключ к восстановлению Сердца.'],
+    ['Пепел короны','Пепельные Пустоши • Караванный тракт','За пепельной бурей скрывается караван беженцев. Их преследуют легионеры в чёрных масках, но на доспехах врагов виден старый герб Астериона. Кто-то из людей королевства добровольно служит захватчикам.','Дорн, железный страж гномов, помогает удержать мост и узнаёт металл в оружии легионеров: его выплавили в Кхар-Думе по чертежам, считавшимся утраченными тысячу лет назад. Значит, предательство началось задолго до падения столицы.'],
+    ['Лёд, который помнит','Ледяной Пик','На северном перевале Хранитель слышит голоса людей, которых никогда не встречал. Лёд хранит не тела, а воспоминания. Король Мороза охраняет обломок древней печати и называет героя «тем, кто уже приходил».','Впервые возникает мысль, что Хранитель переживает не первую попытку спасти Эларион. В ледяном зеркале на миг отражается другая версия героя — с короной Бессмертного Короля.'],
+    ['Город без имён','Цитадель Теней','В Цитадели Теней жители забыли собственные имена. Их тени продолжают жить отдельно и шепчут истории, которые хозяева не помнят. Архилич предлагает сделку: он вернёт городу память, если Хранитель отдаст ему печать.','Аэлира узнаёт среди теней силуэт своей сестры. Та не умерла — её воспоминания заперты в королевском архиве. Хранитель отказывается от лёгкого ответа и получает координаты тайного хранилища.'],
+    ['Механизм под руинами','Забытые Руины','Под руинами древней обсерватории Дорн находит механизм, созданный до появления семи королевств. Он работает не на магии, а на фрагментах воспоминаний. В центре механизма выгравировано имя первого Хранителя.','Записи показывают, что Орден сам запечатал часть правды о Сердце Мироздания. Хранители знали о Пожирателе Времени, но скрыли его существование, чтобы не вызвать панику. Дорн впервые сомневается в безусловной правоте древнего ордена.'],
+    ['Гром над расколотым небом','Грозовые Утёсы','На Грозовых Утёсах бушует вечная буря. Повелитель Грома удерживает разлом, из которого падают обрывки чужих эпох: рыцарские знамёна будущего, детские игрушки прошлого и звёзды, которых нет на небе.','Хранитель видит короткое воспоминание Бессмертного Короля: когда-то тот стоял рядом с первым Хранителем и вместе с ним защищал Сердце. Значит, Король был не завоевателем с самого начала.'],
+    ['Топи забвения','Топи Забвения','Болота поглощают не только путников — они стирают причины, по которым те отправились в путь. Владыка Топей предлагает героям забыть войну и остаться в мире без боли. Некоторые спутники готовы принять это предложение.','В глубине топей обнаруживается лагерь бежавших Хранителей. Их дневники раскрывают страшную цену печати: чтобы удерживать Пожирателя, Король собирал души героев, но не все души были отданы добровольно.'],
+    ['Архив мёртвых','Катакомбы Костей','Король Костей хранит библиотеку душ. Здесь Хранитель находит голоса погибших членов Ордена и узнаёт, что последний Хранитель добровольно разделил свою память на части, чтобы спрятать ключ от Сердца.','Одна из душ узнаёт героя и называет его прежним именем. Она утверждает, что нынешний Хранитель — не наследник ордена, а возвращённая версия того самого последнего Хранителя.'],
+    ['Лицо за зеркалом','Башня Печати','В Башне Печати Хранитель сталкивается с собственным двойником. Тот знает каждое решение отряда и предсказывает слова спутников. Это не иллюзия, а отпечаток одной из прежних временных линий.','Двойник раскрывает часть правды: циклы возрождения — не благословение. Каждый сброс оставляет трещину в памяти мира. Но без этих циклов Хранитель никогда не добрался бы до последней печати.'],
+    ['Последний дракон','Бездна Лавы • путь к Вратам Рассвета','В огненной бездне пробуждается Арканор, древний дракон, переживший Великую Тишину. Он не служит Королю и не доверяет Хранителям. Его пламя способно сжечь даже воспоминание, поэтому он единственный может уничтожить часть силы Пожирателя.','Арканор рассказывает, что Король собирал души не ради власти: он пытался удержать разрушающееся Сердце. Но постепенно сам стал частью печати и утратил возможность остановиться.'],
+    ['Корона и пустота','Тронный Зал Бездны','В Чёрной столице Хранитель встречает Бессмертного Короля. Тот снимает корону и впервые говорит без угроз: «Я не просил тебя спасать меня. Я просил тебя не повторять мою ошибку». За троном открывается путь к Сердцу Мироздания.','Победа над Королём разрушает последнюю печать. Из-за границы мира доносится голос Пожирателя Времени. Король исчезает, оставив корону и последнюю запись: «Теперь он знает твоё имя». Это завершает первую кампанию и открывает следующую эпоху.']
+  ];
+  const storyCast=[
+    ['Хранитель','Главный герой • Последний из Ордена','Пробудился спустя тысячу лет с расколотой печатью в руке. Не помнит своего прошлого, но его решения постепенно возвращают миру утраченные фрагменты истории. Главная тайна: он может быть не новым Хранителем, а последней версией того, кто уже много раз пытался спасти Эларион.'],
+    ['Аэлира','Лунная эльфийка • Следопыт и проводник','Последняя известная дозорная Эльдариума. Сдержанная и недоверчивая, она скрывает боль утраты народа. Её личная цель — найти сестру, исчезнувшую во время Великой Тишины. Она первой замечает, когда Хроники начинают менять прошлое.'],
+    ['Дорн Железный Страж','Гном • Защитник и мастер реликвий','Последний страж одной из крепостей Кхар-Дума. Продолжает выполнять приказ погибшего короля, хотя прошло уже тысяча лет. Прямолинеен, верен слову и не любит магию. Его знания открывают кузницу и тайны древних механизмов.'],
+    ['Бессмертный Король','Главный противник первой кампании','Когда-то великий защитник Элариона и союзник Ордена. Увидев гибель Сердца, выбрал жестокий способ удержать мир от исчезновения. Его трагедия — не в жажде власти, а в убеждении, что цена спасения не имеет значения.'],
+    ['Пожиратель Времени','Древняя сила • Главная угроза саги','Сущность, родившаяся из искажённого Забвения. Поглощает не только жизнь, но и сам факт существования: имена, события, целые эпохи. Его присутствие проявляется через провалы памяти, повторяющиеся сны и противоречия в хрониках.'],
+    ['Арканор','Древний дракон • Свидетель Великой Тишины','Один из последних драконов старого мира. Не признаёт ни королей, ни ордена. Его огонь способен сжечь проклятие, но каждое применение силы отнимает часть его собственной памяти.'],
+    ['Серафина','Воительница • Загадочная союзница','Появляется в хрониках как безымянная фигура в серебряных доспехах. Знает устройство печатей и слишком хорошо понимает привычки Хранителя. Её истинная принадлежность станет одной из центральных загадок следующих глав.'],
+    ['Верховный маг Элион','Маг • Хранитель запретных знаний','Последний наставник Башни Печати. Считает, что знание опаснее любого оружия, поэтому десятилетиями скрывал правду о Пожирателе. Помогает героям, но не всегда говорит им всё.']
+  ];
+  const gearDefs=[['weapon','⚔️ Оружие','Увеличивает силу атаки'],['armor','🛡️ Доспех','Увеличивает награду за победы'],['ring','💍 Кольцо','Увеличивает шанс критического удара'],['amulet','🔮 Амулет','Усиливает доход золота']];
+  const achievements=[
+    ['kills100','Истребитель','Победить 100 врагов',()=>state.stats.kills>=100,'crystals',10],
+    ['boss10','Гроза титанов','Победить 10 боссов',()=>state.stats.bossKills>=10,'souls',25],
+    ['heroes10','Командир','Улучшить героев 100 раз',()=>state.stats.heroUpgrades>=100,'gold',5000],
+    ['territory3','Освободитель','Освободить 3 территории',()=>countLiberated(state)>=3,'crystals',20],
+    ['floor10','Покоритель глубин','Достичь 10 этажа подземелья',()=>state.dungeon.best>=10,'souls',40]
+  ];
+  function reward(type,n){state[type]=(state[type]||0)+n;}
+  function card(title,body,button,action,disabled=false){return `<div class="adventure-card"><div class="adventure-title">${title}</div><div class="adventure-muted">${body}</div><button class="adventure-btn mt-2" data-adventure="${action}" ${disabled?'disabled':''}>${button}</button></div>`;}
+  function adventureRender(){
+    merge(); const box=document.getElementById('tab-content');
+    const floor=state.dungeon.floor||0, guild=state.guild.level||0;
+    if(!state.story) state.story={read:{},choice:null};
+    const liberated=countLiberated(state), unlocked=Math.min(12,Math.max(1,liberated+1));
+    let html=`<div class="text-center mb-2"><div class="font-fantasy text-lg font-black text-amber-300">Путь героя</div><div class="text-[10px] text-slate-400">Новые испытания, сокровища и сила для армии</div></div>`;
+    html+=`<div class="adventure-card border-amber-400/60 bg-gradient-to-br from-[#211332] to-[#100b20]"><div class="text-[9px] tracking-[.22em] text-amber-300 font-black">КНИГА I • ПАДЕНИЕ СЕМИ КОРОЛЕВСТВ</div><div class="font-fantasy text-base text-white font-black mt-1">Хроники Элариона</div><div class="adventure-muted mt-1">Тысячу лет назад мир пережил Великую Тишину. Теперь последний Хранитель пробуждается, чтобы собрать осколки правды и узнать, почему Бессмертный Король собирает души героев.</div><div class="flex justify-between text-[10px] text-amber-200 mt-2"><span>Открыто глав: ${unlocked}/12</span><span>Освобождено земель: ${liberated}/12</span></div><div class="h-1.5 bg-black/50 rounded-full mt-1 overflow-hidden"><div class="h-full bg-gradient-to-r from-amber-500 to-fuchsia-500" style="width:${unlocked/12*100}%"></div></div></div>`;
+    html+=`<div class="adventure-card"><div class="adventure-title">📖 Кампания: Падение семи королевств</div><div class="adventure-muted mb-2">Главы открываются по мере освобождения территорий. Нажмите на главу, чтобы прочитать её хронику.</div>${storyChapters.map((c,i)=>{let open=i<unlocked,read=!!state.story.read[i];return `<details class="border-t border-purple-900/60 py-2" ${i===0&&!read?'open':''}><summary class="cursor-pointer list-none flex items-center gap-2"><span class="text-amber-300 text-[10px] font-black">${String(i+1).padStart(2,'0')}</span><span class="flex-1 text-[11px] font-bold ${open?'text-white':'text-slate-500'}">${c[0]}<span class="block text-[9px] text-purple-300/80 font-normal">${c[1]}</span></span><span class="text-[9px] ${read?'text-emerald-300':open?'text-amber-300':'text-slate-500'}">${read?'Прочитано':open?'Доступно':'Закрыто 🔒'}</span></summary>${open?`<div class="adventure-muted mt-2"><p>${c[2]}</p><p class="mt-2">${c[3]}</p><button class="adventure-btn mt-2" data-story-read="${i}">${read?'Перечитать главу':'Добавить в Хроники'}</button></div>`:`<div class="adventure-muted mt-2">Освободите ещё ${i-liberated} ${i-liberated===1?'территорию':'территории'}, чтобы открыть эту главу.</div>`}</details>`}).join('')}</div>`;
+    html+=`<div class="adventure-card"><div class="adventure-title">🧭 Решение Хранителя</div><div class="adventure-muted">В первой главе заражённый следопыт просит о пощаде. Как поступит Хранитель? Выбор сохранится в Хрониках; его сюжетные последствия будут раскрыты в следующих главах.</div><div class="grid grid-cols-2 gap-2 mt-2"><button class="adventure-btn" data-story-choice="mercy" ${state.story.choice?'disabled':''}>🕊️ Пощадить</button><button class="adventure-btn" data-story-choice="duty" ${state.story.choice?'disabled':''}>⚔️ Исполнить долг</button></div><div class="text-[10px] text-amber-200 mt-2">${state.story.choice?(state.story.choice==='mercy'?'Ваш путь: Милосердие.':'Ваш путь: Долг.'):'Выбор ещё не сделан.'}</div></div>`;
+    html+=`<div class="adventure-card"><div class="adventure-title">🧑‍🤝‍🧑 Летопись персонажей</div><div class="adventure-muted mb-2">Главные действующие лица первой саги. Их прошлое и мотивы будут раскрываться постепенно.</div>${storyCast.map((c,i)=>`<details class="border-t border-purple-900/60 py-2"><summary class="cursor-pointer text-[11px] font-bold text-amber-100">${c[0]} <span class="block text-[9px] text-purple-300 font-normal">${c[1]}</span></summary><p class="adventure-muted mt-2">${c[2]}</p></details>`).join('')}</div>`;
+    html+=`<div class="adventure-card"><div class="adventure-title">🎒 Экипировка героя</div><div class="adventure-muted">Снаряжение даёт постоянные бонусы всему войску. Найденные предметы можно экипировать.</div><div class="grid grid-cols-2 gap-2 mt-2">${gearDefs.map(([id,n,d])=>{let g=state.gearBag.find(x=>x.uid===state.gear[id]);return `<div class="bg-black/30 rounded-lg p-2"><div class="text-[11px] font-bold">${n}</div><div class="text-[10px] text-emerald-300">${g?esc(g.name)+' • +'+g.power+'%':'Пусто'}</div><div class="text-[9px] text-slate-400">${d}</div></div>`}).join('')}</div><button class="adventure-btn mt-2" data-adventure="findgear">Найти снаряжение (500 золота)</button><div class="mt-2 space-y-1">${state.gearBag.slice(-5).reverse().map(g=>`<div class="flex justify-between items-center text-[10px] bg-black/20 rounded p-1"><span>${esc(g.name)} (+${g.power}%)</span><button class="text-amber-300 font-bold" data-equip="${g.uid}">Надеть</button></div>`).join('')}</div></div>`;
+    if(state.dungeon.run){const r=state.dungeon.run;html+=`<div class="adventure-card border-amber-400/70"><div class="adventure-title">🏰 Подземелье • Этаж ${r.floor}</div><div class="adventure-muted">${esc(r.name)} • Отряд наносит автоматический урон, а касания и боевые умения ускоряют победу.</div><div class="h-3 bg-black/50 rounded-full overflow-hidden mt-2"><div class="h-full bg-gradient-to-r from-red-600 to-amber-400" style="width:${Math.max(0,100*r.hp/r.maxHp)}%"></div></div><div class="text-[10px] text-slate-300 mt-1">${formatNum(Math.max(0,r.hp))} / ${formatNum(r.maxHp)} HP</div><div class="grid grid-cols-2 gap-2 mt-2"><button class="adventure-btn" data-adventure="dungeonHit">⚔️ Ударить (${formatNum(getClickDamage())})</button><button class="adventure-btn" data-adventure="dungeonSkill">✨ Сокрушительный залп</button></div><button class="adventure-btn mt-2" data-adventure="dungeonFlee">Отступить</button></div>`;}else{html+=card('🏰 Подземелье бесконечности',`Текущий этаж: ${floor} • Рекорд: ${state.dungeon.best||0}. Начните бой: отряд атакует автоматически, а вы можете наносить удары вручную и применять особый залп.`,`Начать бой на этаже ${floor+1}`,'dungeon');}
+    html+=card('🐉 Мировой босс',`Древний дракон появляется каждый день. Победа требует развития армии. Награда: 20 душ и 5 кристаллов.`,`Сразиться (требуется 500 УВС)`,'worldboss',getTotalDPS()<500);
+    html+=`<div class="adventure-card"><div class="adventure-title">🛡️ Гильдия защитников</div><div class="adventure-muted">Уровень гильдии: ${guild} • Опыт: ${state.guild.xp||0}/100. Вклад золота укрепляет гильдию и открывает постоянные бонусы.</div><button class="adventure-btn mt-2" data-adventure="guild" ${state.gold<1000?'disabled':''}>Внести 1000 золота</button></div>`;
+    html+=`<div class="adventure-card"><div class="adventure-title">✨ Эволюция героев</div><div class="adventure-muted">Потратьте 50 душ, чтобы усилить всех нанятых героев на 5%. Эволюции складываются.</div><div class="text-[10px] text-cyan-300 mt-1">Эволюций: ${state.evolutions||0} • Души: ${formatNum(state.souls)}</div><button class="adventure-btn mt-2" data-adventure="evolve" ${state.souls<50?'disabled':''}>Эволюционировать (50 душ)</button></div>`;
+    const today=state.adventure.eventDay===dayKey();
+    html+=card('🎲 Случайное событие',today?(state.adventure.eventClaimed?'Сегодняшнее событие завершено. Возвращайтесь завтра.':'Событие уже найдено! Заберите награду.'):'Исследуйте окрестности. Событие дня может принести золото, души или редкую экипировку.',today?(state.adventure.eventClaimed?'Завершено':'Забрать награду'):'Исследовать','event',today&&state.adventure.eventClaimed);
+    html+=`<div class="adventure-card"><div class="adventure-title">📜 Достижения</div>${achievements.map(([id,n,d,check,type,val])=>{let done=!!state.adventure.achievements[id],ready=check()&&!done;return `<div class="flex items-center justify-between gap-2 border-t border-purple-900/50 py-2"><div><div class="text-[11px] font-bold">${n}</div><div class="adventure-muted">${d} • награда ${val} ${type==='gold'?'золота':type==='souls'?'душ':'кристаллов'}</div></div><button class="adventure-btn" data-ach="${id}" ${!ready?'disabled':''}>${done?'Получено':ready?'Забрать':'В процессе'}</button></div>`}).join('')}</div>`;
+    html+=`<div class="adventure-card"><div class="adventure-title">📅 Ежедневные поручения</div>${[['dailyKills','Победить 25 врагов',state.stats.kills%1000,25,'gold',350],['dailyBoss','Победить 2 боссов',state.stats.bossKills%100,2,'souls',8],['dailyHeroes','Улучшить героев 10 раз',state.stats.heroUpgrades%100,10,'crystals',5]].map(([id,n,v,goal,type,val])=>{let progress=id==='dailyKills'?Math.min(goal,state.daily.kills||0):id==='dailyBoss'?Math.min(goal,state.daily.bosses||0):Math.min(goal,state.daily.heroes||0);let done=!!state.daily.claims[id];return `<div class="flex justify-between items-center gap-2 py-1"><div><div class="text-[11px]">${n}</div><div class="adventure-muted">${done?'Выполнено':progress+'/'+goal} • +${val} ${type}</div></div><button class="adventure-btn" data-daily="${id}" ${!done&&progress>=goal?'':'disabled'}>${done?'Получено':'Забрать'}</button></div>`}).join('')}</div>`;
+    box.innerHTML=html;
+    box.querySelectorAll('[data-story-read]').forEach(b=>b.onclick=()=>{state.story.read[b.dataset.storyRead]=true;saveGame();adventureRender();showToast('Глава внесена в Хроники.');});
+    box.querySelectorAll('[data-story-choice]').forEach(b=>b.onclick=()=>{if(!state.story.choice){state.story.choice=b.dataset.storyChoice;saveGame();adventureRender();showToast('Выбор сохранён в Хрониках.');}});
+    box.querySelectorAll('[data-adventure]').forEach(b=>b.onclick=()=>act(b.dataset.adventure));
+    box.querySelectorAll('[data-equip]').forEach(b=>b.onclick=()=>{let g=state.gearBag.find(x=>x.uid===b.dataset.equip);if(g){state.gear[g.slot]=g.uid;saveGame();adventureRender();showToast('Экипировка надета!')}});
+    box.querySelectorAll('[data-ach]').forEach(b=>b.onclick=()=>{let a=achievements.find(x=>x[0]===b.dataset.ach);if(a&&a[3]()&&!state.adventure.achievements[a[0]]){state.adventure.achievements[a[0]]=true;reward(a[4],a[5]);saveGame();adventureRender();updateTopBar();showToast('Достижение получено!')}});
+    box.querySelectorAll('[data-daily]').forEach(b=>b.onclick=()=>{let id=b.dataset.daily, map={dailyKills:['kills',25,'gold',350],dailyBoss:['bosses',2,'souls',8],dailyHeroes:['heroes',10,'crystals',5]},m=map[id];if(m&&(state.daily[m[0]]||0)>=m[1]&&!state.daily.claims[id]){state.daily.claims[id]=true;reward(m[2],m[3]);saveGame();adventureRender();updateTopBar()}});
+  }
+  function act(a){merge();
+    if(a==='findgear'){if(state.gold<500)return;state.gold-=500;let slot=gearDefs[Math.floor(Math.random()*4)][0],power=3+Math.floor(Math.random()*13),rarity=power>12?'Легендарный':power>8?'Эпический':'Редкий';let item={uid:'g'+Date.now()+Math.random(),id:'',slot,power,name:rarity+' '+({weapon:'Клинок',armor:'Доспех',ring:'Перстень',amulet:'Талисман'}[slot])};state.gearBag.push(item);showToast('Найдено: '+item.name);}
+    if(a==='dungeon'){if(state.dungeon.run){showToast('Сначала завершите текущий бой.');return;}let f=(state.dungeon.floor||0)+1;let hp=Math.max(120,Math.floor(Math.max(1,getTotalDPS())*Math.pow(1.48,f)*8));state.dungeon.run={floor:f,name:['Страж катакомб','Проклятый рыцарь','Голем бездны','Повелитель теней'][Math.min(3,(f-1)%4)],maxHp:hp,hp:hp};showToast('Испытание началось!');}
+    if(a==='dungeonHit'||a==='dungeonSkill'){let r=state.dungeon.run;if(!r)return;let dmg=a==='dungeonHit'?getClickDamage():Math.max(getClickDamage()*12,getTotalDPS()*3);r.hp=Math.max(0,r.hp-dmg);if(r.hp<=0){let f=r.floor;state.dungeon.floor=f;state.dungeon.best=Math.max(state.dungeon.best||0,f);state.gold+=Math.floor(250*f);state.souls+=Math.max(1,Math.floor(f/3));if(Math.random()<.4){let slot=gearDefs[Math.floor(Math.random()*4)][0],power=4+Math.floor(Math.random()*14),rarity=power>=14?'Легендарный':power>=10?'Эпический':'Редкий';state.gearBag.push({uid:'g'+Date.now()+Math.random(),slot,power,name:rarity+' трофей глубин'});}state.dungeon.run=null;showToast('Этаж '+f+' пройден! Награда получена.');}else showToast('Нанесено '+formatNum(dmg)+' урона!');}
+    if(a==='dungeonFlee'){state.dungeon.run=null;showToast('Вы отступили из подземелья.');}
+    if(a==='worldboss'){if(getTotalDPS()<500)return;let d=Math.floor(getTotalDPS()/500);state.souls+=20+Math.min(80,d);state.crystals+=5;state.stats.bossKills++; if(state.daily) state.daily.bosses=(state.daily.bosses||0)+1;showToast('Мировой босс повержен!');}
+    if(a==='guild'){if(state.gold<1000)return;state.gold-=1000;state.guild.xp+=25;if(state.guild.xp>=100){state.guild.xp-=100;state.guild.level++;}showToast('Гильдия укреплена!');}
+    if(a==='evolve'){if(state.souls<50)return;state.souls-=50;state.evolutions++;showToast('Сила героев возросла!');}
+    if(a==='event'){if(state.adventure.eventDay!==dayKey()){state.adventure.eventDay=dayKey();state.adventure.eventClaimed=false;state.adventure.eventReward=Math.random();}if(!state.adventure.eventClaimed){let r=state.adventure.eventReward;if(r<.45){state.gold+=1000;showToast('Караван торговцев: +1000 золота!')}else if(r<.8){state.souls+=15;showToast('Святилище душ: +15 душ!')}else{state.crystals+=5;showToast('Сундук древних: +5 кристаллов!')}state.adventure.eventClaimed=true;}}
+    if(a==='event'&&state.adventure.eventDay===dayKey()&&state.adventure.eventClaimed===false){/* reward handled above */}
+    saveGame();updateTopBar();adventureRender();
+  }
+  const originalRender=window.renderTabContent;
+  window.renderTabContent=function(){if(activeTab==='adventure')adventureRender();else originalRender();};
+  document.addEventListener('DOMContentLoaded',()=>{merge();const originalSave=window.saveGame;window.saveGame=function(){merge();originalSave();};
+    // Track daily progress alongside existing game counters.
+    const observer=setInterval(()=>{if(!state.daily)return;},5000);
+    const styleTabs=()=>{document.querySelectorAll('.tab-btn').forEach(b=>{let on=b.dataset.tab===activeTab;b.classList.toggle('text-amber-300',on);b.classList.toggle('border-amber-400',on);b.classList.toggle('bg-purple-950/30',on);});};
+    document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click',()=>setTimeout(styleTabs,0)));
+    merge();saveGame();
+  });
+  // Count daily objectives without changing the original battle loop.
+  const oldTop=window.updateTopBar;
+  window.updateTopBar=function(){oldTop();if(state.daily){state.daily.date=dayKey();}};
+})();
+</script>
+
+
+<script>
+// Hybrid RPG combat loop: the squad continues attacking dungeon enemies while the player taps.
+(()=>{let last=Date.now();setInterval(()=>{try{if(typeof state==='undefined'||!state.dungeon||!state.dungeon.run)return;let now=Date.now(),dt=Math.min(2,(now-last)/1000);last=now;let r=state.dungeon.run;if(dt>0){r.hp=Math.max(0,r.hp-Math.max(0,getTotalDPS())*dt);if(r.hp<=0){let f=r.floor;state.dungeon.floor=f;state.dungeon.best=Math.max(state.dungeon.best||0,f);state.gold+=Math.floor(250*f);state.souls+=Math.max(1,Math.floor(f/3));if(Math.random()<.4){let slots=['weapon','armor','ring','amulet'],slot=slots[Math.floor(Math.random()*4)],power=4+Math.floor(Math.random()*14);state.gearBag.push({uid:'g'+Date.now()+Math.random(),slot,power,name:(power>=14?'Легендарный':power>=10?'Эпический':'Редкий')+' трофей глубин'});}state.dungeon.run=null;saveGame();updateTopBar();if(activeTab==='adventure')renderTabContent();showToast('Подземелье пройдено! Добыча ваша.');}}}catch(e){console.warn('Dungeon loop',e)}},500);})();
+</script>
+
+<style>
+.story-overlay{position:fixed;inset:0;z-index:80;background:radial-gradient(ellipse at 50% 25%,rgba(65,37,105,.88),rgba(3,2,9,.98) 72%);display:flex;align-items:center;justify-content:center;padding:18px}
+.story-frame{width:100%;max-width:440px;border:1px solid rgba(216,180,254,.55);border-radius:20px;background:linear-gradient(155deg,rgba(30,19,54,.98),rgba(8,7,18,.99));box-shadow:0 20px 80px #000;padding:20px;position:relative;overflow:hidden}
+.story-frame:before{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 25%,rgba(255,255,255,.035),transparent 70%);pointer-events:none}
+.story-kicker{font-size:9px;letter-spacing:.24em;text-transform:uppercase;color:#c4b5fd;font-weight:900}
+.story-heading{font-family:'Cinzel',serif;font-size:23px;line-height:1.15;color:#fef3c7;text-shadow:0 2px 16px #7e22ce;margin:9px 0 14px}
+.story-copy{font-size:13px;line-height:1.7;color:#e9ddff;min-height:100px;white-space:pre-line}
+.story-speaker{font-size:11px;font-weight:900;color:#fbbf24;margin:14px 0 5px}
+.story-action{background:linear-gradient(90deg,#7e22ce,#4338ca);border:1px solid rgba(216,180,254,.35);border-radius:11px;padding:10px 14px;font-size:12px;font-weight:900;color:white}
+.story-action.secondary{background:#211833;color:#ddd6fe}
+.story-scene-card{border:1px solid rgba(168,85,247,.35);background:linear-gradient(120deg,rgba(49,25,79,.7),rgba(12,9,25,.92));border-radius:13px;padding:11px;margin:8px 0}
+.story-scene-card h4{font-family:'Cinzel',serif;color:#fcd34d;font-size:12px;font-weight:900}
+.story-scene-card p{font-size:10px;line-height:1.5;color:#c4b5fd;margin-top:4px}
+</style>
+<script>
+/* STORY EXPANSION 1.2 — cinematic prologue, companion scenes, boss memories and persistent choices. */
+(()=>{
+ const INTRO=[
+  {k:'ПРОЛОГ • ЭПОХА ДО ТИШИНЫ',t:'Мир, который помнил',p:'Когда-то семь королевств делили не власть, а ответственность. Под их землями билось Сердце Мироздания — источник жизни и памяти. Оно помнило каждое имя, каждую клятву и каждую потерю.'},
+  {k:'ПРОЛОГ • ВЕЛИКАЯ ТИШИНА',t:'Однажды звёзды погасли',p:'Сначала исчезли созвездия. Затем замолчали магические источники. Из старых могил поднялись забытые воины, а целые города пропали из карт и воспоминаний. Началась Великая Тишина.'},
+  {k:'ПРОЛОГ • ПАДЕНИЕ ОРДЕНА',t:'Последняя печать',p:'Орден Хранителей попытался закрыть разлом. Его последний воин расколол печать и спрятал ключ в собственной памяти. Никто не знает, спас ли он мир — или лишь отсрочил конец.'},
+  {k:'ПРОЛОГ • НАСТОЯЩЕЕ ВРЕМЯ',t:'Тот, кто проснулся',p:'Ты приходишь в себя среди пепла. В ладони лежит осколок печати. Из леса доносится голос: «Ты снова опоздал…»\n\nВпереди — Эларион. И история, которую кто-то пытается стереть.'}
+ ];
+ const DIALOGUES=[
+  {id:'aelira',need:0,title:'Аэлира: следы в пепле',speaker:'Аэлира',lines:['Не двигайся. На твоей руке знак Ордена. Я видела его только на руинах дозорных башен.','Ты не помнишь, кто ты? Тогда слушай. Лес не забыл Великой Тишины. Он повторяет последние слова тех, кто погиб здесь.','Я пойду с тобой. Не ради Ордена — ради ответа. Если твоя печать связана с исчезновением моего народа, я узнаю правду.']},
+  {id:'dorn',need:2,title:'Дорн: клятва железа',speaker:'Дорн',lines:['Стой! Этот клинок выкован в Кхар-Думе. Такую сталь не плавили уже тысячу лет.','Мой король приказал охранять проход. Приказ пережил короля, крепость и почти весь мой народ.','Я устал сторожить мёртвые ворота. Если твой путь ведёт к источнику беды, моё место рядом с тобой. Но магии от меня не жди.']},
+  {id:'whisper',need:4,title:'Голос за гранью',speaker:'Неизвестный голос',lines:['Ты опять собрал их вместе. Как трогательно.','Ты называешь это новым началом. Я помню предыдущие. Помню каждую твою победу — и каждую попытку, которую пришлось стереть.','Не ищи меня в темноте, Хранитель. Я живу в том, что ты забыл.']}
+ ];
+ const BOSS_SCENES=[
+  {title:'Древний Энт — суд корней',speaker:'Древний Энт',lines:['Ты носишь знак тех, кто однажды оставил нас умирать.','Я не охраняю лес. Я охраняю память о тех, кого мир решил забыть.','Покажи, что твоя клятва ещё чего-то стоит.']},
+  {title:'Демон Пепла — чужая воля',speaker:'Демон Пепла',lines:['Люди сами открыли ворота. Не всякая тьма приходит извне.','Под чёрными масками были солдаты Астериона. Они знали, кому служат.','Спроси своего железного спутника, кто выковал их оружие.']},
+  {title:'Король Мороза — знакомое лицо',speaker:'Король Мороза',lines:['Я видел тебя здесь прежде, Хранитель. Ты стоял по другую сторону клинка.','В моём льду сохранилось отражение твоего прошлого.','Когда увидишь корону, не спеши считать её чужой.']},
+  {title:'Архилич — цена имени',speaker:'Архилич Тьмы',lines:['Я могу вернуть городу имена. Но каждое имя должно быть кем-то оплачено.','Твоя печать уже отдала часть тебя. Ты просто не помнишь, что потерял.','Иди дальше. В архиве мёртвых тебя ждёт тот, кем ты был.']},
+  {title:'Титан Времени — эхо цикла',speaker:'Титан Времени',lines:['Сколько раз ты начинал сначала?','Каждое возрождение оставляет шрам на мире. Каждая победа приближает трещину.','Но без следующей попытки не останется даже памяти о поражении.']},
+  {title:'Повелитель Грома — память Короля',speaker:'Повелитель Грома',lines:['Смотри на молнию между эпохами. Там двое стоят плечом к плечу.','Один — первый Хранитель. Другой — тот, кого ты зовёшь Бессмертным Королём.','Они вместе защищали Сердце. Потом один из них выбрал цену, которую другой не смог принять.']}
+ ];
+ let overlay=null,scene=null,sceneIndex=0;
+ const ensure=()=>{if(!state.story)state.story={read:{},choice:null};if(!state.story.scenes)state.story.scenes={};if(!state.story.flags)state.story.flags={};};
+ function mount(){if(overlay)return;overlay=document.createElement('div');overlay.className='story-overlay hidden';overlay.innerHTML='<div class="story-frame"><div class="story-kicker" id="story-kicker"></div><h2 class="story-heading" id="story-heading"></h2><div class="story-copy" id="story-copy"></div><div class="story-speaker" id="story-speaker"></div><div class="story-copy" id="story-line"></div><div class="flex gap-2 mt-5"><button class="story-action flex-1" id="story-next">Продолжить</button><button class="story-action secondary" id="story-skip">Закрыть</button></div></div>';document.body.appendChild(overlay);overlay.querySelector('#story-next').onclick=next;overlay.querySelector('#story-skip').onclick=close;}
+ function show(title,items,kicker='ХРОНИКИ ЭЛАРИОНА',done){mount();scene={title,items,done};sceneIndex=0;overlay.classList.remove('hidden');paint();}
+ function paint(){let item=scene.items[sceneIndex];overlay.querySelector('#story-kicker').textContent=item.k||scene.kicker||'ХРОНИКИ ЭЛАРИОНА';overlay.querySelector('#story-heading').textContent=item.t||scene.title;overlay.querySelector('#story-copy').textContent=item.p||'';overlay.querySelector('#story-speaker').textContent=item.s?item.s+':':'';overlay.querySelector('#story-line').textContent=item.l||'';overlay.querySelector('#story-next').textContent=sceneIndex===scene.items.length-1?'Завершить':'Далее';}
+ function next(){if(!scene)return;if(sceneIndex<scene.items.length-1){sceneIndex++;paint();}else close();}
+ function close(){if(!scene)return;let done=scene.done;scene=null;overlay.classList.add('hidden');if(done)done();}
+ function startIntro(){ensure();if(state.story.introSeen)return;show('Мир, который помнил',INTRO,'КНИГА I • ПАДЕНИЕ СЕМИ КОРОЛЕВСТВ',()=>{state.story.introSeen=true;saveGame();});}
+ function storyPanel(){ensure();const box=document.getElementById('tab-content');if(!box)return;let liberated=countLiberated(state);let html='<div class="adventure-card"><div class="adventure-title">🎭 Сцены и разговоры у костра</div><div class="adventure-muted">Между битвами спутники делятся тем, что не решаются сказать во время боя. Новые разговоры открываются вместе с освобождением земель.</div>';
+ DIALOGUES.forEach(d=>{let done=!!state.story.scenes[d.id],open=liberated>=d.need;html+=`<div class="story-scene-card"><h4>${d.title}</h4><p>${open?(done?'Эта беседа уже записана в Хроники. Её можно пережить снова.':'Доступно • ${d.speaker}'):'Откроется после освобождения ещё '+(d.need-liberated)+' территорий.'}</p><button class="adventure-btn mt-2" data-dialogue="${d.id}" ${open?'':'disabled'}>${done?'Перечитать':'Поговорить'}</button></div>`;});
+ let seen=state.story.bossScenes||{};html+='<div class="adventure-title mt-3">⚔️ Воспоминания перед великими битвами</div><div class="adventure-muted">Победа над каждым ключевым боссом открывает фрагмент истории. Сцены можно перечитывать.</div>';
+ BOSS_SCENES.forEach((b,i)=>{let open=(state.stats.bossKills||0)>=i+1;html+=`<div class="story-scene-card"><h4>${b.title}</h4><p>${open?(seen[i]?'Фрагмент открыт.':'Новый фрагмент воспоминания!'):'Победите ещё '+(i+1-(state.stats.bossKills||0))+' боссов.'}</p><button class="adventure-btn mt-2" data-boss-memory="${i}" ${open?'':'disabled'}>${seen[i]?'Перечитать':'Открыть воспоминание'}</button></div>`;});
+ html+='<div class="story-scene-card"><h4>📜 Судьба заражённого следопыта</h4><p>Первый выбор Хранителя влияет на его путь и боевое наследие. Решение нельзя отменить.</p>';
+ if(!state.story.choice)html+='<div class="grid grid-cols-2 gap-2 mt-2"><button class="adventure-btn" data-story-path="mercy">🕊️ Пощадить</button><button class="adventure-btn" data-story-path="duty">⚔️ Исполнить долг</button></div>';
+ else html+=`<p class="text-amber-200">Выбран путь: ${state.story.choice==='mercy'?'Милосердие (+10% к УВС отряда)':'Долг (+10% к урону клика)'}.</p>`;
+ html+='</div></div>';box.insertAdjacentHTML('beforeend',html);
+ box.querySelectorAll('[data-dialogue]').forEach(b=>b.onclick=()=>{let d=DIALOGUES.find(x=>x.id===b.dataset.dialogue);if(d){state.story.scenes[d.id]=true;saveGame();show(d.title,d.lines.map((l,i)=>({s:d.speaker,l,k:'ДИАЛОГ • СПУТНИКИ'})),'ДИАЛОГ',()=>{if(activeTab==='adventure')renderTabContent();});}});
+ box.querySelectorAll('[data-boss-memory]').forEach(b=>b.onclick=()=>{let i=+b.dataset.bossMemory,d=BOSS_SCENES[i];if(d){state.story.bossScenes=state.story.bossScenes||{};state.story.bossScenes[i]=true;saveGame();show(d.title,d.lines.map(l=>({s:d.speaker,l,k:'ВОСПОМИНАНИЕ БОССА'})),'ВОСПОМИНАНИЕ',()=>{if(activeTab==='adventure')renderTabContent();});}});
+ box.querySelectorAll('[data-story-path]').forEach(b=>b.onclick=()=>{if(state.story.choice)return;state.story.choice=b.dataset.storyPath;state.story.flags.pathChosen=true;saveGame();if(activeTab==='adventure')renderTabContent();show('Первая запись Хранителя',[{s:'Аэлира',l:state.story.choice==='mercy'?'Ты сохранил ему жизнь. Возможно, однажды он вспомнит, кем был до шёпота.':'Ты выбрал остановить заразу. Это решение тяжелее, чем кажется, но иногда долг не оставляет другого пути.',k:'ПОСЛЕДСТВИЯ ВЫБОРА'}]);});
+ }
+ const oldRender=window.renderTabContent;
+ if(typeof oldRender==='function')window.renderTabContent=function(){oldRender();if(activeTab==='adventure')storyPanel();};
+ const oldDps=window.getTotalDPS,oldClick=window.getClickDamage;
+ if(typeof oldDps==='function')window.getTotalDPS=function(){let v=oldDps();return Math.floor(v*(state.story?.choice==='mercy'?1.10:1));};
+ if(typeof oldClick==='function')window.getClickDamage=function(){let v=oldClick();return Math.floor(v*(state.story?.choice==='duty'?1.10:1));};
+ document.addEventListener('DOMContentLoaded',()=>{ensure();setTimeout(startIntro,450);});
+ // If a player wins a boss, surface a short cinematic memory once, after the victory feedback.
+ const baseDefeat=window.onEnemyDefeated;
+ if(typeof baseDefeat==='function')window.onEnemyDefeated=function(){let wasBoss=!!currentEnemy?.isBoss;let before=state.stats.bossKills||0;baseDefeat();if(wasBoss&&((state.stats.bossKills||0)>before)){let idx=Math.min(BOSS_SCENES.length-1,before);let d=BOSS_SCENES[idx];setTimeout(()=>{ensure();if(!state.story.bossScenes?.[idx]){state.story.bossScenes=state.story.bossScenes||{};state.story.bossScenes[idx]=true;saveGame();show(d.title,d.lines.map(l=>({s:d.speaker,l,k:'ПАМЯТЬ ПОСЛЕ ПОБЕДЫ'})),'ВОСПОМИНАНИЕ');}},350);}};
+})();
+</script>
+
+<script>
+/* ELARION WORLD MAP 1.3 — visual restoration map tied to territory liberation. */
+(()=>{
+ const positions=[
+  [166,55],[92,112],[245,112],[55,190],[166,178],[276,205],
+  [82,270],[166,260],[250,290],[115,350],[220,365],[166,420]
+ ];
+ const icons=['🌲','🔥','❄️','🌑','🏛️','⚡','🌫️','💀','🔮','🌋','🌅','👑'];
+ const names=['Шёпот','Пепел','Лёд','Тени','Руины','Гроза','Топи','Катакомбы','Башня','Бездна','Рассвет','Трон'];
+ function mapMarkup(){
+  const saved=TERRITORIES_CFG.filter(t=>state.territories?.[t.id]?.saved).length;
+  const nodes=TERRITORIES_CFG.map((t,i)=>{
+   const p=state.territories?.[t.id]||{bossSouls:0,saved:false};
+   const [x,y]=positions[i]; const done=!!p.saved, active=state.activeTerritory===t.id;
+   const pct=done?100:Math.min(100,Math.floor((p.bossSouls||0)/t.reqSouls*100));
+   return `<g class="world-node ${done?'is-saved':''} ${active?'is-active':''}" data-world-territory="${t.id}" role="button" tabindex="0" aria-label="${t.name}">
+    <circle class="node-halo" cx="${x}" cy="${y}" r="25"/><circle class="node-core" cx="${x}" cy="${y}" r="17"/>
+    <text x="${x}" y="${y+5}" text-anchor="middle" class="node-icon">${done?'✦':icons[i]}</text>
+    <text x="${x}" y="${y+39}" text-anchor="middle" class="node-label">${names[i]}</text>
+    <text x="${x}" y="${y+51}" text-anchor="middle" class="node-status">${done?'ОСВОБОЖДЕНО':pct+'%'}</text>
+   </g>`;
+  }).join('');
+  return `<section class="elarion-map-card">
+   <div class="elarion-map-head"><div><div class="elarion-map-kicker">АТЛАС • ЭЛАРИОН</div><div class="elarion-map-title">Земли, ожидающие освобождения</div></div><div class="elarion-map-count">${saved}<small>/12</small></div></div>
+   <div class="elarion-map-sub">Каждая очищенная земля возвращает свет на карту. Коснитесь области, чтобы отправить туда отряд.</div>
+   <svg class="elarion-map" viewBox="0 0 332 480" role="img" aria-label="Карта двенадцати территорий Элариона">
+    <defs><linearGradient id="mapLand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#263b39"/><stop offset=".52" stop-color="#172b35"/><stop offset="1" stop-color="#251b38"/></linearGradient><radialGradient id="mapGlow"><stop stop-color="#d6b76a" stop-opacity=".2"/><stop offset="1" stop-color="#d6b76a" stop-opacity="0"/></radialGradient></defs>
+    <path class="map-continent" d="M151 14 L205 27 224 61 276 77 299 130 284 169 310 211 282 246 289 292 253 325 271 375 234 450 181 467 138 446 94 457 60 420 47 371 22 331 40 285 18 244 38 197 25 153 57 111 77 64 119 51Z" fill="url(#mapLand)"/>
+    <path class="map-river" d="M112 35 Q145 90 125 142 T163 235 T133 320 T188 451"/>
+    <path class="map-road" d="M166 55 Q92 112 55 190 T82 270 Q166 260 115 350 T166 420 M166 55 Q245 112 276 205 T250 290 Q220 365 166 420 M92 112 Q166 178 245 112 M55 190 Q166 178 276 205"/>
+    <g class="map-mountains"><path d="M42 84l13-25 13 25zm18 10 11-21 12 21zm195 39 14-27 14 27zm-7 14 10-19 11 19z"/><path d="M39 328l12-22 12 22zm222 54 13-24 13 24z"/></g>
+    <circle cx="166" cy="242" r="115" fill="url(#mapGlow)"/>
+    ${nodes}
+    <text x="166" y="474" text-anchor="middle" class="map-caption">СЕРДЦЕ МИРОЗДАНИЯ • ЗАПЕЧАТАНО</text>
+   </svg>
+   <div class="map-legend"><span><i class="legend-dot saved"></i>Освобождено</span><span><i class="legend-dot active"></i>Текущий поход</span><span><i class="legend-dot corrupted"></i>Скверна</span></div>
+  </section>`;
+ }
+ function attachMap(){
+  if(activeTab!=='kingdom')return;
+  const box=document.getElementById('tab-content'); if(!box)return;
+  box.querySelector('.elarion-map-card')?.remove();
+  box.insertAdjacentHTML('afterbegin',mapMarkup());
+  box.querySelectorAll('[data-world-territory]').forEach(node=>{
+   const go=()=>{state.activeTerritory=node.dataset.worldTerritory;spawnEnemy();saveGame();renderTabContent();};
+   node.addEventListener('click',go);node.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
+  });
+ }
+ const style=document.createElement('style');style.textContent=`
+ .elarion-map-card{border:1px solid rgba(197,160,89,.48);border-radius:17px;padding:12px;background:radial-gradient(ellipse at 50% 35%,rgba(38,73,75,.45),transparent 58%),linear-gradient(150deg,#151d2b,#0b0b18 72%);box-shadow:inset 0 0 28px #0008,0 8px 25px #0005;margin-bottom:10px;overflow:hidden}
+ .elarion-map-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.elarion-map-kicker{font-size:8px;letter-spacing:.25em;color:#c5a66b;font-weight:900}.elarion-map-title{font-family:Cinzel,serif;font-size:14px;color:#fff1c2;margin-top:3px}.elarion-map-count{font-family:Cinzel,serif;font-size:26px;color:#f6d58a;text-shadow:0 0 15px #eabf5a66}.elarion-map-count small{font-size:11px;color:#9b8b70}.elarion-map-sub{font-size:9px;line-height:1.5;color:#b7b2c8;margin:6px 0 2px}.elarion-map{display:block;width:100%;max-height:510px;margin:0 auto;overflow:visible}.map-continent{stroke:#9c8a69;stroke-opacity:.45;stroke-width:1.3;filter:drop-shadow(0 8px 12px #000)}.map-river{fill:none;stroke:#5aa9bd;stroke-width:5;stroke-opacity:.32;stroke-linecap:round}.map-road{fill:none;stroke:#c7ad77;stroke-width:1.4;stroke-dasharray:3 5;stroke-opacity:.5}.map-mountains{fill:#9ba9a8;opacity:.24}.map-caption{font:7px Inter,sans-serif;letter-spacing:2px;fill:#d6bd83;opacity:.8}.world-node{cursor:pointer;outline:none}.node-halo{fill:#6c2839;fill-opacity:.25;stroke:#d97757;stroke-opacity:.38;stroke-width:1;transition:.2s}.node-core{fill:#251722;stroke:#d18a68;stroke-width:1.5;transition:.2s}.node-icon{font-size:15px;pointer-events:none}.node-label{font:700 8px Inter,sans-serif;fill:#f4e8d0;paint-order:stroke;stroke:#11101b;stroke-width:2px;stroke-linejoin:round;pointer-events:none}.node-status{font:700 6px Inter,sans-serif;fill:#d9a68b;letter-spacing:.4px;pointer-events:none}.world-node.is-saved .node-halo{fill:#36b987;fill-opacity:.3;stroke:#72e6b2;stroke-opacity:.9}.world-node.is-saved .node-core{fill:#124d40;stroke:#7ce8b9}.world-node.is-saved .node-status{fill:#8af0c0}.world-node.is-active .node-halo{stroke:#ffe08a;stroke-width:2;fill-opacity:.55;animation:mapPulse 2s infinite}.world-node:focus .node-core{stroke:#fff;stroke-width:3}.map-legend{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:8px;color:#aaa4b8}.map-legend span{display:flex;align-items:center;gap:4px}.legend-dot{width:7px;height:7px;border-radius:50%;display:inline-block}.legend-dot.saved{background:#55d6a2}.legend-dot.active{background:#f6d58a}.legend-dot.corrupted{background:#bd6655}@keyframes mapPulse{50%{filter:drop-shadow(0 0 7px #f7d77b);opacity:.7}}
+ `;document.head.appendChild(style);
+ const previous=window.renderTabContent;
+ if(typeof previous==='function')window.renderTabContent=function(){previous();attachMap();};
+ document.addEventListener('DOMContentLoaded',()=>setTimeout(attachMap,120));
+})();
+
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+<script>
+/* ELARION ART PASS 1.4 — original local SVG landscapes, boss silhouettes and hero portraits. */
+(()=>{
+ const artData=[
+  {id:'whisper',title:'Окраины Шёпота',sub:'Лес, который помнит имена',sky:['#102b32','#42604b'],ground:'#172e2c',accent:'#9ed7a0',kind:'forest',boss:'Древний Энт',sig:'Древний страж пробудился, когда первые корни услышали шёпот Бездны.'},
+  {id:'ash',title:'Пепельные пустоши',sub:'Там, где короны обращаются в пепел',sky:['#351b24','#a44c32'],ground:'#482b2b',accent:'#ffb36c',kind:'fire',boss:'Повелитель пепла',sig:'Он собирает пепел павших знамён и помнит каждую проигранную войну.'},
+  {id:'ice',title:'Ледяной предел',sub:'Молчание вечной зимы',sky:['#152c4c','#83b8d2'],ground:'#29495b',accent:'#d7f4ff',kind:'ice',boss:'Король Мороза',sig:'Его корона хранит воспоминание о мире до Великой Тишины.'},
+  {id:'shadow',title:'Земли теней',sub:'Сумерки не знают рассвета',sky:['#17152d','#58406d'],ground:'#211b35',accent:'#c7a3ed',kind:'shadow',boss:'Владыка сумрака',sig:'Тень повторяет движения живых, но иногда делает то, чего они ещё не совершили.'},
+  {id:'ruins',title:'Забытый город',sub:'Камни помнят погибшую столицу',sky:['#25263b','#9b8066'],ground:'#403c3c',accent:'#e6c88c',kind:'ruins',boss:'Страж без имени',sig:'На стенах высечены лица людей, которых никто больше не помнит.'},
+  {id:'storm',title:'Громовые высоты',sub:'Где молнии раскалывают небо',sky:['#17233e','#566f9b'],ground:'#303b50',accent:'#b8d9ff',kind:'storm',boss:'Повелитель грома',sig:'Каждый удар грома повторяет звук древнего колокола Хранителей.'},
+  {id:'swamp',title:'Топи забвения',sub:'Болото поглощает даже воспоминания',sky:['#182b2b','#59704c'],ground:'#263b2b',accent:'#b4d17b',kind:'swamp',boss:'Матерь топей',sig:'Путники слышат голоса близких, зовущих их с другой стороны тумана.'},
+  {id:'crypt',title:'Катакомбы мёртвых',sub:'Под землёй шепчут забытые короли',sky:['#171725','#51435a'],ground:'#282536',accent:'#c5a7d8',kind:'crypt',boss:'Архинекромант',sig:'Здесь покоятся воины, чьи имена вычеркнуты из всех летописей.'},
+  {id:'tower',title:'Башня магов',sub:'Знание имеет свою цену',sky:['#171d3d','#645c9c'],ground:'#292b4c',accent:'#d2c0ff',kind:'magic',boss:'Архимаг бездны',sig:'Верхние залы башни существуют одновременно в нескольких эпохах.'},
+  {id:'abyss',title:'Чёрная бездна',sub:'Трещина между мирами',sky:['#090d20','#39244e'],ground:'#171426',accent:'#e18aff',kind:'abyss',boss:'Титан времени',sig:'Здесь прошлое, настоящее и будущее спорят за право быть настоящим.'},
+  {id:'dragon',title:'Долина драконов',sub:'Последнее пристанище древнего рода',sky:['#321b1c','#b76b3e'],ground:'#54352b',accent:'#ffd08b',kind:'dragon',boss:'Арканор',sig:'Дракон помнит первый рассвет и знает, кто разбудил Пожирателя.'},
+  {id:'throne',title:'Чёрная столица',sub:'Корона, удерживающая последнюю печать',sky:['#10111e','#6b3547'],ground:'#28202d',accent:'#f0c47b',kind:'throne',boss:'Бессмертный Король',sig:'За троном скрыта не власть, а печать, которую король защищал тысячу лет.'}
+ ];
+ const heroData=[
+  ['Хранитель','Последний наследник Ордена','Память печати'],['Аэлира','Последняя из лунных эльфов','Стрела лунного света'],['Дорн','Железный страж Кхар-Дума','Клятва гранита'],['Бессмертный Король','Защитник, ставший узником короны','Последняя печать'],['Пожиратель Времени','Забвение, обретшее волю','Стирание эпох'],['Арканор','Древний дракон Валдракара','Пламя перворождённых'],['Серафина','Воительница с забытым прошлым','Клинок рассвета'],['Элион','Верховный маг запретных архивов','Око хроник']
+ ];
+ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function sceneSVG(d,i){
+  let shapes='';
+  if(['forest','swamp'].includes(d.kind)) shapes=`<g fill="#0b211f" opacity=".9"><path d="M22 210L58 66l37 144zm58 0 48-174 49 174zm142 0 40-151 43 151z"/><path d="M0 192q60-30 115 0t110-2 107 2v50H0z" fill="#152a26"/></g><g stroke="${d.accent}" opacity=".45" fill="none"><path d="M55 202q-12-60 14-98m75 96q-8-78 25-116m75 119q-8-53 15-90" stroke-width="3"/></g>`;
+  else if(['fire','dragon'].includes(d.kind)) shapes=`<path d="M0 210L45 120 82 165 130 70 178 158 224 92 270 164 332 105V250H0Z" fill="#251c27"/><path d="M0 218q70-45 130-5t202-5v42H0z" fill="#171b24"/><g fill="${d.accent}" opacity=".75"><path d="M42 210q-12-32 8-52 2 22 17 25 12-20 5-39 34 36 9 66z"/><path d="M245 210q-9-25 7-42 3 18 15 20 9-16 4-30 26 28 7 52z"/></g>`;
+  else if(['ice','storm','abyss'].includes(d.kind)) shapes=`<path d="M0 207L48 95l33 54 50-105 49 113 42-75 53 125 57-95v138H0Z" fill="#26364a"/><path d="M0 216l48-67 33 34 50-139 49 104 42-75 53 125 57-95v147H0Z" fill="#172334" opacity=".75"/><path d="M130 40l-18 54 28-8-22 56 45-68-28 5 20-39" fill="${d.accent}" opacity=".75"/>`;
+  else if(['ruins','crypt','throne'].includes(d.kind)) shapes=`<g fill="#1a1b29" stroke="${d.accent}" stroke-opacity=".35"><path d="M25 220V108h26V83h24v25h18v112zm145 0V73h32V48h28v25h24v147z"/><path d="M0 220h332v30H0z" fill="#151522"/><path d="M39 125h12v26H39zm35 0h12v26H74zm125-31h12v31h-12zm38 0h12v31h-12z" fill="${d.accent}" opacity=".5"/></g>`;
+  else shapes=`<path d="M0 215L40 135 82 180 126 80 172 160 225 96 270 170 332 118v132H0Z" fill="#20243a"/><path d="M0 218q90-30 160 0t172-8v40H0z" fill="#151a2a"/>`;
+  const moon=d.kind==='throne'||d.kind==='shadow'?'#e9d4d2':'#f5dfaa';
+  return `<svg viewBox="0 0 332 250" class="territory-art" role="img" aria-label="Иллюстрация: ${esc(d.title)}"><defs><linearGradient id="sky${i}" x2="0" y2="1"><stop stop-color="${d.sky[0]}"/><stop offset="1" stop-color="${d.sky[1]}"/></linearGradient><radialGradient id="glow${i}"><stop stop-color="${d.accent}" stop-opacity=".7"/><stop offset="1" stop-color="${d.accent}" stop-opacity="0"/></radialGradient></defs><rect width="332" height="250" fill="url(#sky${i})"/><circle cx="248" cy="58" r="62" fill="url(#glow${i})"/><circle cx="248" cy="58" r="17" fill="${moon}" opacity=".8"/><g fill="#fff" opacity=".5"><circle cx="38" cy="42" r="1.3"/><circle cx="91" cy="26" r="1"/><circle cx="177" cy="53" r="1.2"/><circle cx="292" cy="108" r="1"/></g>${shapes}<path d="M0 226q58-14 104 0t105-2 123 0v26H0z" fill="${d.ground}"/><path d="M0 232q72-13 143 0t189-2" fill="none" stroke="${d.accent}" stroke-opacity=".28" stroke-width="2"/><g transform="translate(166 184)" opacity=".92"><path d="M-10 34l4-35 6-10 6 10 4 35z" fill="#11131d"/><circle cy="-18" r="7" fill="#171522"/><path d="M-4-15L-18 7l9 3 9-12 9 12 9-3L4-15z" fill="#242333" stroke="${d.accent}" stroke-opacity=".6"/><path d="M-3-8L-25 23M4-8L25 23" stroke="${d.accent}" stroke-width="2"/></g><rect x="0" y="0" width="332" height="250" fill="none" stroke="${d.accent}" stroke-opacity=".25" stroke-width="2"/></svg>`;
+ }
+ function portraitSVG(name,i){const colors=[['#2d5360','#d2a77b','#8ac7c0'],['#344b39','#e2c59c','#d5e8ad'],['#4b3b30','#bd8d65','#c9a36b'],['#3d2636','#c7a18a','#c47b72'],['#211a39','#b9a7c8','#b88aff'],['#552d24','#b77a56','#ffb05c'],['#3b465f','#e0bd9c','#e4d2a2'],['#2b3150','#b98e79','#a6b7ff']][i];return `<svg viewBox="0 0 100 112" class="hero-portrait" role="img" aria-label="Портрет ${esc(name)}"><defs><linearGradient id="p${i}" x2="1" y2="1"><stop stop-color="${colors[0]}"/><stop offset="1" stop-color="#111321"/></linearGradient></defs><rect width="100" height="112" rx="13" fill="url(#p${i})"/><circle cx="50" cy="39" r="24" fill="${colors[1]}"/><path d="M26 39Q23 8 51 9q29 0 26 31l-7-14q-18 10-38 0z" fill="${colors[2]}"/><path d="M17 112q3-37 33-39 31 2 34 39" fill="#202333" stroke="${colors[2]}" stroke-width="3"/><path d="M40 42h5m11 0h5" stroke="#28202a" stroke-width="3" stroke-linecap="round"/><path d="M43 55q7 5 14 0" fill="none" stroke="#7d4c4c" stroke-width="2"/><path d="M8 15l9-8m66 8 9-8" stroke="${colors[2]}" stroke-opacity=".6" stroke-width="2"/></svg>`;}
+ function addLocationShowcase(){if(activeTab!=='kingdom')return;const box=document.getElementById('tab-content');if(!box||box.querySelector('.elarion-art-showcase'))return;const i=Math.max(0,TERRITORIES_CFG.findIndex(t=>t.id===state.activeTerritory));const d=artData[i]||artData[0];const cfg=TERRITORIES_CFG[i]||TERRITORIES_CFG[0];const p=state.territories?.[cfg.id]||{saved:false,bossSouls:0};const pct=p.saved?100:Math.min(100,Math.floor((p.bossSouls||0)/(cfg.reqSouls||1)*100));const section=document.createElement('section');section.className='elarion-art-showcase';section.innerHTML=`<div class="art-frame">${sceneSVG(d,i)}<div class="art-vignette"></div><div class="art-stamp">${p.saved?'ЗЕМЛЯ ОСВОБОЖДЕНА':'ТЕРРИТОРИЯ ПОД СКВЕРНОЙ'}</div><div class="art-copy"><div class="art-overline">ГЛАВА ${String(i+1).padStart(2,'0')} • АТЛАС ЭЛАРИОНА</div><h3>${esc(cfg.name)}</h3><p>${esc(d.sub)}</p></div></div><div class="art-lore"><div><b>Страж области</b><span>${esc(cfg.boss)}</span></div><div><b>Свидетельство хроник</b><span>${esc(d.sig)}</span></div><div class="art-progress"><i style="width:${pct}%"></i></div><small>${pct}% очищения территории</small></div>`;box.insertBefore(section,box.firstChild);}
+ function addHeroGallery(){if(activeTab!=='adventure')return;const box=document.getElementById('tab-content');if(!box||box.querySelector('.hero-codex'))return;const sec=document.createElement('section');sec.className='hero-codex';sec.innerHTML=`<div class="codex-heading"><span>✦</span><div><b>Летопись героев</b><small>Лица, изменившие судьбу Элариона</small></div></div><div class="hero-codex-grid">${heroData.map((h,i)=>`<article class="codex-hero">${portraitSVG(h[0],i)}<b>${esc(h[0])}</b><small>${esc(h[1])}</small><em>${esc(h[2])}</em></article>`).join('')}</div><p class="codex-note">Портреты — оригинальные стилизованные игровые иллюстрации первой художественной версии. По мере развития проекта они будут заменяться детализированными авторскими образами.</p>`;box.appendChild(sec);}
+ const st=document.createElement('style');st.textContent=`
+ .elarion-art-showcase,.hero-codex{border:1px solid #9d8155;border-radius:17px;overflow:hidden;background:linear-gradient(145deg,#171a2a,#0c101b);box-shadow:0 8px 24px #0008;margin-bottom:12px;color:#f3e8d2}
+ .art-frame{height:205px;position:relative;overflow:hidden}.territory-art{width:100%;height:100%;display:block;object-fit:cover;animation:artReveal .7s ease both}.art-vignette{position:absolute;inset:0;background:linear-gradient(0deg,#090b14 0%,transparent 75%),linear-gradient(90deg,#090b1455,transparent 65%)}.art-stamp{position:absolute;right:9px;top:9px;padding:5px 8px;border:1px solid #d8bd7b88;border-radius:8px;background:#10131dcc;color:#f0dba8;font-size:8px;font-weight:900;letter-spacing:1px}.art-copy{position:absolute;left:13px;right:12px;bottom:12px}.art-overline{font-size:8px;letter-spacing:2px;color:#e6c47d;font-weight:900}.art-copy h3{font-family:Cinzel,serif;font-size:21px;line-height:1.1;margin:4px 0;color:#fff0c9;text-shadow:0 2px 8px #000}.art-copy p{font-size:10px;color:#d5c9b2;margin:0}.art-lore{padding:10px 12px 12px;display:grid;gap:7px}.art-lore>div:not(.art-progress){display:grid;gap:2px}.art-lore b{font-size:8px;letter-spacing:1px;color:#c8a96d;text-transform:uppercase}.art-lore span{font-size:10px;color:#e9dfce;line-height:1.45}.art-progress{height:5px;background:#080b12;border-radius:9px;overflow:hidden;margin-top:3px}.art-progress i{display:block;height:100%;background:linear-gradient(90deg,#b36a52,#d8c17b,#67c99b);transition:width .5s}.art-lore small{font-size:8px;color:#a9b6b2;margin-top:-5px}.hero-codex{padding:12px}.codex-heading{display:flex;align-items:center;gap:9px;margin-bottom:10px}.codex-heading>span{font-size:24px;color:#e4c477}.codex-heading b{display:block;font:16px Cinzel,serif;color:#f4e4bd}.codex-heading small{display:block;font-size:9px;color:#aaa3b5;margin-top:2px}.hero-codex-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.codex-hero{min-width:0;background:#111522;border:1px solid #74604488;border-radius:10px;padding:5px;display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center}.hero-portrait{width:100%;height:auto;aspect-ratio:100/112;filter:drop-shadow(0 3px 4px #0008)}.codex-hero b{font-size:9px;color:#f2dba9;line-height:1.2}.codex-hero small{font-size:7px;color:#aaa8b7;line-height:1.3;min-height:20px}.codex-hero em{font-style:normal;font-size:7px;color:#8ed1c1;line-height:1.2}.codex-note{font-size:8px;line-height:1.45;color:#89899b;margin:10px 2px 0}@keyframes artReveal{from{opacity:.5;transform:scale(1.04)}to{opacity:1;transform:scale(1)}}
+ `;document.head.appendChild(st);
+ const prev=window.renderTabContent;if(typeof prev==='function')window.renderTabContent=function(){prev();addLocationShowcase();addHeroGallery();};
+ document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{addLocationShowcase();addHeroGallery();},180));
+})();
+
+/* CHRONICLES HEROES — ART & CINEMATIC EXPANSION 1.5 */
+(()=>{
+'use strict';
+const esc2=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const palettes={
+ vanguard:['#253c58','#d6b28d','#a9c7e8'],ranger:['#234c3b','#d9b68d','#86d4a1'],pyro:['#5b2925','#c58e72','#ff9b55'],paladin:['#66502b','#e4c49a','#ffe18a'],assassin:['#342747','#bd9c91','#c58cf2'],frost:['#254d69','#d9c6b2','#9ce8ff'],berserk:['#5b2828','#b77d66','#ff7777'],druid:['#285044','#d8b68c','#81e0ae'],valkyrie:['#55406d','#e4c7a1','#ffe49a'],dragon:['#5a3028','#bd876a','#ff9a52']};
+const archetypeNames=['Страж','Следопыт','Пиромант','Паладин','Ассасин','Криомант','Берсерк','Друид','Валькирия','Драконоборец'];
+const rankNames=['Рекрут','Ветеран','Мастер','Архимаг','Легенда'];
+const rankMarks=['','✦','✦✦','✧','♛'];
+function heroSvg(h,i){
+ const a=i%10,r=Math.floor(i/10),p=palettes[['vanguard','ranger','pyro','paladin','assassin','frost','berserk','druid','valkyrie','dragon'][a]];
+ const hair=a===1||a===7?'#9b704d':a===4?'#171521':a===5?'#c7e8f2':a===8?'#e5d5a1':p[2];
+ let headgear=['<path d="M23 40L29 9 50 19 71 9 77 40 66 31 50 26 34 31Z"','<path d="M20 34Q23 5 50 7Q77 5 80 34L68 26 50 20 32 26Z"','<path d="M18 40L26 8 40 18 50 2 60 18 74 8 82 40Z"','<path d="M19 37L27 8 50 18 73 8 81 37 65 29 50 25 35 29Z"','<path d="M24 31Q28 4 50 8Q72 4 76 31L67 25 50 20 33 25Z"','<path d="M18 37L30 5 50 16 70 5 82 37 67 29 50 24 33 29Z"','<path d="M19 39L27 10 39 18 50 4 61 18 73 10 81 39Z"','<path d="M22 34Q25 5 50 8Q75 5 78 34L66 26 50 20 34 26Z"','<path d="M18 37L27 7 50 18 73 7 82 37 65 29 50 24 35 29Z"','<path d="M18 40L29 9 42 18 50 3 58 18 71 9 82 40Z"'][a];
+ const ears=a===1||a===7?'<path d="M28 35L8 10 20 48M72 35L92 10 80 48" fill="'+p[1]+'" stroke="'+hair+'" stroke-width="4"/>':'';
+ const beard=a===0||a===3||a===6?'<path d="M35 57Q50 75 65 57L61 76 50 86 39 76Z" fill="'+hair+'"/>':'';
+ const weapon=['sword','bow','staff','hammer','daggers','orb','axe','staff','lance','greatsword'][a];
+ const weaponSvg=weapon==='bow'?'<path d="M82 45Q98 60 82 78M82 45L82 78M79 61L96 61" stroke="#d7b77a" stroke-width="3" fill="none"/>':weapon==='staff'||weapon==='orb'?'<path d="M82 83L88 30" stroke="#b98b58" stroke-width="4"/><circle cx="88" cy="25" r="7" fill="'+p[2]+'"/>':'<path d="M76 80L94 32 99 36 85 84Z" fill="#c9d5e2" stroke="'+p[2]+'" stroke-width="2"/>';
+ return `<svg viewBox="0 0 112 132" class="hero-portrait hero-portrait-full" role="img" aria-label="${esc2(h.name)}"><defs><linearGradient id="heroBg${i}" x2="1" y2="1"><stop stop-color="${p[0]}"/><stop offset="1" stop-color="#090b18"/></linearGradient><radialGradient id="heroAura${i}"><stop stop-color="${p[2]}" stop-opacity=".45"/><stop offset="1" stop-color="${p[2]}" stop-opacity="0"/></radialGradient></defs><rect width="112" height="132" rx="13" fill="url(#heroBg${i})"/><circle cx="55" cy="52" r="52" fill="url(#heroAura${i})"/><path d="M14 132Q13 87 39 79L56 87 73 79Q100 87 99 132Z" fill="#151a28" stroke="${p[2]}" stroke-width="3"/>${weaponSvg}${ears}<path d="M29 42Q28 16 55 16Q82 16 83 42L77 66Q70 83 56 84Q42 83 35 66Z" fill="${p[1]}" stroke="#2a1e24" stroke-width="2"/><path d="M29 42Q23 13 54 10Q84 10 84 42L75 31Q55 39 36 29Z" fill="${hair}"/>${headgear} fill="${p[2]}" stroke="#f4d99a" stroke-opacity=".55" stroke-width="2"/><path d="M40 49h8m15 0h8" stroke="#201a23" stroke-width="3" stroke-linecap="round"/><path d="M48 65Q56 70 64 65" fill="none" stroke="#8e5551" stroke-width="2"/>${beard}<path d="M38 88L56 105 74 88" fill="none" stroke="${p[2]}" stroke-width="3"/><text x="56" y="123" text-anchor="middle" font-size="8" font-weight="900" fill="#f5dfaa">${rankMarks[r]||'✦'} ${rankNames[r]}</text><rect x="1" y="1" width="110" height="130" rx="12" fill="none" stroke="${p[2]}" stroke-opacity=".6"/></svg>`;
+}
+const bossLooks=[
+ ['#355a43','#a7e3a5','♜','Энт-страж'],['#6a2b20','#ff9b4b','♨','Демон пепла'],['#254c70','#b8edff','❄','Король мороза'],['#342044','#d5a2ff','☠','Архилич тьмы'],['#55452c','#f3d48b','⌛','Титан времени'],['#263b66','#a8d9ff','ϟ','Повелитель грома'],['#234b40','#9de5bb','♆','Владыка топей'],['#39333e','#d4c5e6','☠','Король костей'],['#4b2b68','#e3c3ff','✧','Архимаг бездны'],['#5d211b','#ff8d5b','♨','Титан лавы'],['#6a5424','#ffe69a','☼','Колосс рассвета'],['#30152e','#ffb1c4','♛','Владыка бездны']
+];
+function bossSvg(i,name){const [base,glow,sym]=bossLooks[i%12];return `<svg viewBox="0 0 180 150" class="boss-art" role="img" aria-label="${esc2(name)}"><defs><radialGradient id="bossAura${i}"><stop stop-color="${glow}" stop-opacity=".45"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient><linearGradient id="bossBody${i}" x2="0" y2="1"><stop stop-color="${glow}"/><stop offset=".42" stop-color="${base}"/><stop offset="1" stop-color="#090812"/></linearGradient></defs><rect width="180" height="150" rx="14" fill="#090b16"/><circle cx="90" cy="69" r="76" fill="url(#bossAura${i})"/><path d="M24 139Q26 91 55 75L45 32 72 51 90 18 108 51 135 32 125 75Q154 91 156 139Z" fill="url(#bossBody${i})" stroke="${glow}" stroke-width="2.5"/><path d="M47 48L31 10 67 35M133 48L149 10 113 35" fill="none" stroke="${glow}" stroke-width="7" stroke-linecap="round"/><path d="M58 77L78 70 83 82M122 77L102 70 97 82" fill="none" stroke="${glow}" stroke-width="6" stroke-linecap="round"/><path d="M72 103Q90 116 108 103" fill="none" stroke="${glow}" stroke-width="3"/><text x="90" y="132" text-anchor="middle" font-size="22" fill="${glow}" font-weight="900">${sym}</text><rect x="1" y="1" width="178" height="148" rx="13" fill="none" stroke="${glow}" stroke-opacity=".45"/></svg>`;}
+function restoredLandscape(i,d,done){let trees= i===0||i===6?'<g fill="#4a9b69"><circle cx="30" cy="128" r="19"/><circle cx="62" cy="112" r="24"/><circle cx="277" cy="119" r="25"/></g>':'';let town=done?`<g fill="#d7c59b" stroke="#8d754f" stroke-width="2"><path d="M90 206V158L112 140 134 158V206ZM146 206V145L170 123 194 145V206ZM205 206V165L226 148 247 165V206Z"/><path d="M106 206V180H119V206M161 206V168H178V206M217 206V183H231V206" fill="#533c35"/><path d="M80 157L112 130 144 157M136 145L170 111 204 145M197 165L226 136 255 165" fill="#a86e50"/></g><g fill="#ffe5a0"><circle cx="112" cy="174" r="3"/><circle cx="170" cy="161" r="3"/><circle cx="226" cy="178" r="3"/></g><g fill="#7de0ae"><circle cx="45" cy="209" r="4"/><circle cx="68" cy="218" r="3"/><circle cx="274" cy="211" r="4"/></g>`:'';let ruin=done?'<path d="M0 224Q70 211 130 224T332 220" fill="none" stroke="#8be0ad" stroke-width="3" opacity=".8"/>':'';return `<svg viewBox="0 0 332 250" class="territory-art" role="img" aria-label="${esc2(d.title)}"><defs><linearGradient id="restSky${i}" x2="0" y2="1"><stop stop-color="${done?'#244e55':d.sky[0]}"/><stop offset="1" stop-color="${done?'#8c9d79':d.sky[1]}"/></linearGradient><radialGradient id="restGlow${i}"><stop stop-color="${done?'#ffe7a2':d.accent}" stop-opacity=".8"/><stop offset="1" stop-color="${done?'#ffe7a2':d.accent}" stop-opacity="0"/></radialGradient></defs><rect width="332" height="250" fill="url(#restSky${i})"/><circle cx="252" cy="55" r="78" fill="url(#restGlow${i})"/><circle cx="252" cy="55" r="19" fill="${done?'#fff0bb':d.accent}" opacity=".85"/><path d="M0 205L45 130 84 176 133 91 183 171 230 111 281 174 332 130V250H0Z" fill="${done?'#486b57':d.ground}"/>${trees}${town}${ruin}<path d="M0 230Q80 211 160 230T332 226V250H0Z" fill="${done?'#315c43':'#101a20'}"/><g fill="#fff" opacity=".55"><circle cx="34" cy="35" r="1.5"/><circle cx="97" cy="28" r="1"/><circle cx="190" cy="47" r="1.2"/></g><rect x="1" y="1" width="330" height="248" fill="none" stroke="${done?'#b9edb9':d.accent}" stroke-opacity=".55"/></svg>`;}
+// soundtrack: generated ambient pad and soft arpeggio; starts only after explicit tap (mobile autoplay policy).
+let audioCtx=null,master=null,musicOn=false,musicTimer=null,oscillators=[];
+function stopMusic(){if(musicTimer)clearInterval(musicTimer);musicTimer=null;oscillators.forEach(o=>{try{o.stop()}catch(e){}});oscillators=[];if(master)master.gain.setTargetAtTime(.0001,audioCtx.currentTime,.3);musicOn=false;}
+function startMusic(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;audioCtx=audioCtx||new AC();audioCtx.resume();master=master||audioCtx.createGain();master.gain.value=.055;master.connect(audioCtx.destination);const idx=Math.max(0,(TERRITORIES_CFG||[]).findIndex(t=>t.id===state.activeTerritory));const roots=[110,98,123,92,104,117,87,82,130,73,146,65],root=roots[idx]||110;[1,1.5,2].forEach((m,j)=>{let o=audioCtx.createOscillator(),g=audioCtx.createGain(),f=audioCtx.createBiquadFilter();o.type=j===0?'triangle':'sine';o.frequency.value=root*m;f.type='lowpass';f.frequency.value=550;g.gain.value=[.45,.18,.08][j];o.connect(f);f.connect(g);g.connect(master);o.start();oscillators.push(o)});let step=0;musicTimer=setInterval(()=>{if(!musicOn||!audioCtx)return;const seq=[1,1.25,1.5,2,1.5,1.25],o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.value=root*2*seq[step++%seq.length];g.gain.setValueAtTime(.0001,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.09,audioCtx.currentTime+.08);g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+1.5);o.connect(g);g.connect(master);o.start();o.stop(audioCtx.currentTime+1.55)},1050);musicOn=true;}
+function ensureState(){if(!state.art5)state.art5={music:false,seenCinematics:{},restorationSeen:{}};}
+function cinematic(title,scenes){ensureState();let idx=0;const wrap=document.createElement('div');wrap.className='cinema-overlay';wrap.innerHTML=`<div class="cinema-card"><div class="cinema-top"><span>ХРОНИКИ ЭЛАРИОНА</span><button class="cinema-close">✕</button></div><div class="cinema-visual" id="cinema-visual"></div><div class="cinema-kicker" id="cinema-kicker"></div><h2 id="cinema-title"></h2><p id="cinema-text"></p><div class="cinema-progress" id="cinema-progress"></div><button class="cinema-next" id="cinema-next">Далее →</button></div>`;document.body.appendChild(wrap);const paint=()=>{const s=scenes[idx];wrap.querySelector('#cinema-visual').innerHTML=s.art||'<div class="cinema-sigil">✦</div>';wrap.querySelector('#cinema-kicker').textContent=s.kicker||`СЦЕНА ${idx+1} / ${scenes.length}`;wrap.querySelector('#cinema-title').textContent=s.title||title;wrap.querySelector('#cinema-text').textContent=s.text;wrap.querySelector('#cinema-progress').innerHTML=scenes.map((_,i)=>`<i class="${i<=idx?'on':''}"></i>`).join('');wrap.querySelector('#cinema-next').textContent=idx===scenes.length-1?'Завершить':'Далее →';};const close=()=>wrap.remove();wrap.querySelector('.cinema-close').onclick=close;wrap.querySelector('#cinema-next').onclick=()=>{if(idx<scenes.length-1){idx++;paint()}else close()};paint();}
+const introScenes=[
+ {kicker:'ПРОЛОГ • ДО ВЕЛИКОЙ ТИШИНЫ',title:'Когда мир помнил своё имя',text:'Семь королевств жили под светом Сердца Мироздания. В его сиянии рождались города, магия и великие клятвы. Никто не знал, что память мира может истечь.'},
+ {kicker:'ПРОЛОГ • ПАДЕНИЕ',title:'Ночь без звёзд',text:'Однажды звёзды погасли. Из разломов пришли существа, которых не было ни в одной летописи. Королевства обратились друг против друга, а мёртвые поднялись под чужим шёпотом.'},
+ {kicker:'ПРОЛОГ • ПОСЛЕДНЯЯ ПЕЧАТЬ',title:'Клятва Хранителей',text:'Последний Орден запечатал разлом ценой собственной памяти. Один артефакт пережил катастрофу. Внутри него билось имя последнего Хранителя.'},
+ {kicker:'ПРОЛОГ • НАСТОЯЩЕЕ',title:'Пробуждение',text:'Ты находишь артефакт среди руин. Когда пальцы касаются холодного металла, в темноте звучит голос: «Ты снова опоздал… или на этот раз успеешь?»'}
+];
+function addFullGallery(){const box=document.getElementById('tab-content');if(activeTab!=='adventure'||!box||box.querySelector('.full-hero-gallery'))return;const section=document.createElement('section');section.className='full-hero-gallery';const heroes=(HEROES_50||[]).map((h,i)=>`<article class="full-hero-card">${heroSvg(h,i)}<b>${esc2(h.name)}</b><small>${esc2(h.rankName)} • ${esc2(h.archTitle)}</small><em>${esc2(h.lore)}</em></article>`).join('');section.innerHTML=`<div class="expansion-heading"><div><b>Пятьдесят судеб Элариона</b><small>Полная галерея отряда • 50 уникальных вариаций портретов</small></div><span>50</span></div><div class="full-hero-grid">${heroes}</div>`;box.appendChild(section);}
+function addBossGallery(){const box=document.getElementById('tab-content');if(activeTab!=='kingdom'||!box||box.querySelector('.boss-gallery'))return;const section=document.createElement('section');section.className='boss-gallery';section.innerHTML=`<div class="expansion-heading"><div><b>Стражи двенадцати земель</b><small>Иллюстрированные досье противников</small></div><span>12</span></div><div class="boss-grid">${TERRITORIES_CFG.map((t,i)=>{const p=state.territories?.[t.id]||{};return `<article class="boss-card ${p.saved?'boss-cleared':''}">${bossSvg(i,t.boss)}<b>${esc2(t.boss)}</b><small>${esc2(t.name)}</small><em>${p.saved?'Страж повержен • земля освобождена':'Страж скверны'}</em></article>`}).join('')}</div>`;box.appendChild(section);}
+function addCinematicControls(){const box=document.getElementById('tab-content');if(activeTab!=='adventure'||!box||box.querySelector('.cinema-controls'))return;const sec=document.createElement('section');sec.className='cinema-controls';sec.innerHTML=`<div class="expansion-heading"><div><b>Летопись в движении</b><small>Сюжетные сцены и музыкальное сопровождение</small></div><span>✦</span></div><button class="cinema-action" data-cinema="intro">▶ Посмотреть вступление</button><button class="cinema-action" data-cinema="memory">◈ Воспоминание о Бессмертном Короле</button><button class="cinema-action" data-music>${musicOn?'♫ Выключить музыку':'♫ Включить музыку Элариона'}</button><p class="music-note">Музыка генерируется локально и не требует загрузки файлов. На телефоне запускается только после нажатия.</p>`;box.insertBefore(sec,box.firstChild);sec.querySelector('[data-cinema="intro"]').onclick=()=>cinematic('Пробуждение Хранителя',introScenes);sec.querySelector('[data-cinema="memory"]').onclick=()=>cinematic('Корона и печать',[{kicker:'ВОСПОМИНАНИЕ • ЧЁРНАЯ СТОЛИЦА',title:'Король до падения',text:'«Я не просил корону. Я просил время. Сердце угасало, и никто из семи королей не желал слышать правду».'},{kicker:'ВОСПОМИНАНИЕ • ПРАВДА',title:'Цена спасения',text:'«Я запер разлом душами тех, кто поклялся защищать мир. И каждый день слышал их имена. Я стал чудовищем, чтобы чудовище не вошло».'},{kicker:'ВОСПОМИНАНИЕ • ПРЕДУПРЕЖДЕНИЕ',title:'Он уже рядом',text:'За троном шевельнулась тьма. Король опустил корону: «Если ты убьёшь меня, печать падёт. Если оставишь в живых — он всё равно найдёт путь. Ищи третий ответ, Хранитель».'}]);sec.querySelector('[data-music]').onclick=()=>{if(musicOn){stopMusic();state.art5.music=false}else{startMusic();state.art5.music=true}saveGame();sec.querySelector('[data-music]').textContent=musicOn?'♫ Выключить музыку':'♫ Включить музыку Элариона'};}
+function addRestorationCard(){const box=document.getElementById('tab-content');if(activeTab!=='kingdom'||!box)return;const old=box.querySelector('.elarion-art-showcase');if(old){const idx=Math.max(0,TERRITORIES_CFG.findIndex(t=>t.id===state.activeTerritory));const d=artDataFor(idx);const done=!!state.territories?.[TERRITORIES_CFG[idx].id]?.saved;const frame=old.querySelector('.art-frame');if(frame){frame.innerHTML=restoredLandscape(idx,d,done)+`<div class="art-vignette"></div><div class="art-stamp">${done?'ВОЗРОЖДЁННАЯ ЗЕМЛЯ':'ТЕРРИТОРИЯ ПОД СКВЕРНОЙ'}</div><div class="art-copy"><div class="art-overline">ГЛАВА ${String(idx+1).padStart(2,'0')} • АТЛАС ЭЛАРИОНА</div><h3>${esc2(TERRITORIES_CFG[idx].name)}</h3><p>${done?'Здесь снова горят огни. Жизнь возвращается.':d.sub}</p></div>`;}}}
+function artDataFor(i){const all=[
+ ['Окраины Шёпота','Лес, который помнит имена'],['Пепельные пустоши','Там, где короны обращаются в пепел'],['Ледяной предел','Молчание вечной зимы'],['Земли теней','Сумерки не знают рассвета'],['Забытый город','Камни помнят погибшую столицу'],['Громовые высоты','Где молнии раскалывают небо'],['Топи забвения','Болото поглощает даже воспоминания'],['Катакомбы мёртвых','Под землёй шепчут забытые короли'],['Башня магов','Знание имеет свою цену'],['Чёрная бездна','Трещина между мирами'],['Долина драконов','Последнее пристанище древнего рода'],['Чёрная столица','Корона, удерживающая последнюю печать']];return {title:all[i][0],sub:all[i][1],sky:['#17253a','#4a6170'],ground:'#202b30',accent:'#d6c28c'};}
+const style=document.createElement('style');style.textContent=`
+.full-hero-gallery,.boss-gallery,.cinema-controls{background:linear-gradient(145deg,#171a2b,#0a0c16);border:1px solid #94764c;border-radius:15px;padding:11px;margin:10px 0;color:#eee1c5}.expansion-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.expansion-heading b{display:block;font:14px Cinzel,serif;color:#f4dfad}.expansion-heading small{display:block;font-size:8px;color:#aaa2b6;margin-top:3px}.expansion-heading>span{font:22px Cinzel,serif;color:#e8c77c}.full-hero-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.full-hero-card{min-width:0;padding:5px;border:1px solid #75634466;border-radius:10px;background:#0b101c;display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px}.hero-portrait-full{width:100%;max-width:112px}.full-hero-card b{font-size:8px;color:#f2dcae;line-height:1.2}.full-hero-card small{font-size:7px;color:#a8b8c5}.full-hero-card em{font-size:7px;color:#9bd3bd;font-style:normal;line-height:1.3}.boss-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.boss-card{background:#0c101b;border:1px solid #794d4b88;border-radius:11px;padding:6px;text-align:center;display:flex;align-items:center;flex-direction:column;gap:3px}.boss-art{width:100%;max-width:180px}.boss-card b{font-size:9px;color:#f1d8aa}.boss-card small{font-size:8px;color:#b3a7b6}.boss-card em{font-size:7px;color:#e09b87;font-style:normal}.boss-cleared{border-color:#62bd8d}.boss-cleared em{color:#82e3ac}.cinema-action{display:block;width:100%;text-align:left;padding:10px;margin:6px 0;border-radius:9px;border:1px solid #9a7a4e;background:linear-gradient(90deg,#332747,#151421);font-size:10px;font-weight:800;color:#f4dfb1}.music-note{font-size:8px;line-height:1.5;color:#9b9aac;margin-top:8px}.cinema-overlay{position:fixed;inset:0;z-index:150;background:radial-gradient(ellipse at 50% 20%,#45325f,#05050c 75%);display:flex;align-items:center;justify-content:center;padding:16px}.cinema-card{width:100%;max-width:440px;border:1px solid #c4a66d;border-radius:18px;background:linear-gradient(160deg,#1d1a30,#080a13);padding:14px;box-shadow:0 20px 90px #000;color:#eee2c8}.cinema-top{display:flex;justify-content:space-between;align-items:center;color:#c6a66d;font-size:8px;letter-spacing:2px;font-weight:900}.cinema-close{font-size:19px;color:#ddd;padding:2px 8px}.cinema-visual{height:150px;border-radius:12px;margin:10px 0;background:radial-gradient(circle,#72518c,#10111d 65%);display:flex;align-items:center;justify-content:center;overflow:hidden}.cinema-sigil{font:80px Cinzel,serif;color:#e7c77f;text-shadow:0 0 30px #c58dff}.cinema-kicker{font-size:8px;letter-spacing:2px;color:#d2ad72;font-weight:900}.cinema-card h2{font:21px Cinzel,serif;color:#fff0c8;margin:7px 0}.cinema-card p{font-size:12px;line-height:1.7;color:#c8c2d1;min-height:95px}.cinema-progress{display:flex;gap:5px;margin:10px 0}.cinema-progress i{height:3px;background:#494052;border-radius:9px;flex:1}.cinema-progress i.on{background:#e8c47c}.cinema-next{width:100%;padding:11px;border-radius:10px;background:linear-gradient(90deg,#bd914c,#f1d28a);color:#211708;font-size:11px;font-weight:900}.art-frame .territory-art{transition:filter .8s}.art-frame:has(.territory-art) .art-stamp{box-shadow:0 0 15px #f0dca255}
+`;document.head.appendChild(style);
+const oldRender=window.renderTabContent;if(typeof oldRender==='function')window.renderTabContent=function(){oldRender();addFullGallery();addBossGallery();addCinematicControls();setTimeout(addRestorationCard,0);};
+const oldSave=window.saveGame;if(typeof oldSave==='function')window.saveGame=function(){ensureState();oldSave();};
+document.addEventListener('DOMContentLoaded',()=>{ensureState();setTimeout(()=>{if(activeTab==='adventure'){addFullGallery();addCinematicControls()}if(activeTab==='kingdom'){addBossGallery();addRestorationCard()}},350);});
+// Detect a territory becoming liberated and offer a short celebration once per save.
+let lastSaved={},restorationWatcherReady=false;setInterval(()=>{try{if(typeof state==='undefined'||!state.territories)return;ensureState();if(!restorationWatcherReady){TERRITORIES_CFG.forEach(t=>lastSaved[t.id]=!!state.territories[t.id]?.saved);restorationWatcherReady=true;return;}TERRITORIES_CFG.forEach((t,i)=>{const done=!!state.territories[t.id]?.saved;if(done&&!lastSaved[t.id]&&!state.art5.restorationSeen[t.id]){state.art5.restorationSeen[t.id]=true;saveGame();setTimeout(()=>cinematic('Возрождение земли',[{kicker:'ОСВОБОЖДЕНИЕ • '+t.name.toUpperCase(),title:'Скверна отступает',text:`Страж ${t.boss} пал. Туман рассеивается, и жители впервые за долгие годы видят свет над своими домами.`},{kicker:'ВОЗРОЖДЕНИЕ • НОВАЯ НАДЕЖДА',title:'Огни снова горят',text:'На улицах зажигаются фонари. Ворота открываются, ремесленники возвращаются к кузницам, а на площади поднимают знамя свободного королевства.'}]),500);}lastSaved[t.id]=done;});}catch(e){}},1800);
+// Resume ambience only when user explicitly enabled it previously; still respect browser gesture policy.
+window.addEventListener('pagehide',()=>{if(musicOn)stopMusic();});
+
+// =====================================================================
+// 1.7 «ОСАДА ЭЛИОНГРАДА» — исследования Академии и оборона столицы
+// =====================================================================
+const CAPITAL_BUILDINGS = [
+ {id:'keep',name:'Цитадель Хранителя',icon:'🏰',desc:'Сердце столицы. Каждый уровень усиливает весь отряд.',base:450,effect:'+2% к УВС за уровень',max:30},
+ {id:'barracks',name:'Казармы Рассвета',icon:'⚔️',desc:'Здесь тренируются воины освобождённых земель.',base:320,effect:'+1.5% к УВС за уровень',max:30},
+ {id:'forge',name:'Королевская кузница',icon:'⚒️',desc:'Мастера создают оружие и укрепляют снаряжение.',base:280,effect:'+2% к ручному урону за уровень',max:30},
+ {id:'academy',name:'Академия печатей',icon:'🔮',desc:'Маги изучают древние руны и усиливают способности.',base:380,effect:'−1% к стоимости исследований за уровень',max:30},
+ {id:'market',name:'Большой рынок',icon:'⚖️',desc:'Торговцы возвращаются в город и увеличивают доход.',base:250,effect:'+3% к золоту за уровень',max:30},
+ {id:'sanctum',name:'Святилище памяти',icon:'✨',desc:'Хранит воспоминания павших и помогает собирать души.',base:600,effect:'+1 душа за каждые 5 уровней',max:20}
+];
+function ensureCapital(){
+ if(!state.capital) state.capital={buildings:{},name:'Элионград',renown:0};
+ if(!state.capital.buildings) state.capital.buildings={};
+ if(!state.capital.research) state.capital.research={};
+ if(!state.capital.siege) state.capital.siege={bestWave:0,wins:0,wave:0,active:false,wallLevel:0,wallHp:100};
+ if(!Number.isFinite(state.capital.siege.wallLevel))state.capital.siege.wallLevel=0;
+ if(!Number.isFinite(state.capital.siege.wallHp))state.capital.siege.wallHp=100;
+ CAPITAL_BUILDINGS.forEach(b=>{if(!Number.isFinite(state.capital.buildings[b.id]))state.capital.buildings[b.id]=0;});
+}
+function capitalLevel(id){ensureCapital();return state.capital.buildings[id]||0;}
+function capitalCost(b){const lvl=capitalLevel(b.id);return Math.floor(b.base*Math.pow(1.62,lvl));}
+function capitalUnlocked(){return countLiberated(state)>=1;}
+const CAPITAL_RESEARCH = [
+ {id:'warDoctrine',name:'Тактика единого строя',icon:'⚔️',desc:'+2% к УВС армии за уровень',base:900,max:20},
+ {id:'precision',name:'Искусство точного удара',icon:'🎯',desc:'+2% к ручному урону за уровень',base:750,max:20},
+ {id:'alchemy',name:'Алхимия процветания',icon:'⚗️',desc:'+3% к золоту за уровень',base:800,max:20},
+ {id:'arcana',name:'Руны пробуждения',icon:'✨',desc:'+1 процентный пункт к шансу критического удара за уровень',base:1100,max:15}
+];
+function researchLevel(id){ensureCapital();return state.capital.research[id]||0;}
+function researchCost(r){return Math.floor(r.base*Math.pow(1.72,researchLevel(r.id))*Math.max(.7,1-capitalLevel('academy')*.01));}
+function siegePower(){return Math.max(1,getTotalDPS()*(1+capitalLevel('barracks')*.025+state.capital.siege.wallLevel*.08)+getClickDamage()*18);}
+function renderCapitalExtras(){
+ const box=document.querySelector('.capital-panel');if(!box||box.querySelector('.capital-extras'))return;
+ const unlocked=capitalUnlocked();const siege=state.capital.siege;
+ const researchCards=CAPITAL_RESEARCH.map(r=>{const lvl=researchLevel(r.id),cost=researchCost(r),can=unlocked&&capitalLevel('academy')>0&&lvl<r.max&&state.gold>=cost;return `<article class="capital-building"><div class="capital-building-icon">${r.icon}</div><div class="capital-building-info"><b>${r.name}</b><small>Уровень ${lvl}/${r.max}</small><p>${r.desc}</p></div><button data-research="${r.id}" ${can?'':'disabled'}>${lvl>=r.max?'МАКС':`Изучить<br><strong>${formatNum(cost)} зол.</strong>`}</button></article>`}).join('');
+ const wave=siege.wave||0;const hp=Math.max(0,Math.min(100,siege.wallHp));
+ const extras=document.createElement('div');extras.className='capital-extras';
+ extras.innerHTML=`<div class="capital-section-title">📚 Академия: исследования</div>${capitalLevel('academy')<1?'<div class="capital-locked">🔒 Постройте Академию печатей, чтобы открыть исследования.</div>':researchCards}<div class="capital-section-title">🛡️ Великая осада Элионграда</div><div class="siege-card"><div class="siege-top"><b>Стены Элионграда</b><span>Уровень ${siege.wallLevel}/20</span></div><div class="siege-bar"><i style="width:${hp}%"></i></div><small>Прочность стен: ${Math.round(hp)}% • Отражено волн: ${siege.bestWave||0} • Побед: ${siege.wins||0}</small><div class="siege-stats"><span>Сила гарнизона</span><b>${formatNum(siegePower())}</b></div><div class="siege-actions"><button data-wall-upgrade ${unlocked&&siege.wallLevel<20&&state.gold>=Math.floor(1200*Math.pow(1.7,siege.wallLevel))?'':'disabled'}>Укрепить стены<br>${formatNum(Math.floor(1200*Math.pow(1.7,siege.wallLevel)))} зол.</button><button data-siege-action ${unlocked&&hp>0?'':'disabled'}>${siege.active?'Отразить волну '+(wave+1):'Начать осаду'}</button></div><p class="siege-note">Пять волн войск Бессмертного Короля. Гарнизон сражается автоматически; исход зависит от силы армии и укреплений. За каждую победу выдаются золото и души.</p><div class="siege-log" aria-live="polite">${esc2(siege.lastReport||'Разведчики пока не обнаружили вражеское войско.')}</div></div>`;
+ box.appendChild(extras);
+ extras.querySelectorAll('[data-research]').forEach(btn=>btn.addEventListener('click',()=>{const r=CAPITAL_RESEARCH.find(x=>x.id===btn.dataset.research);if(!r)return;const lvl=researchLevel(r.id),cost=researchCost(r);if(lvl>=r.max||state.gold<cost||capitalLevel('academy')<1)return;state.gold-=cost;state.capital.research[r.id]=lvl+1;saveGame();updateTopBar();renderTabContent();showToast(`Исследование завершено: ${r.name}`);}));
+ const wallBtn=extras.querySelector('[data-wall-upgrade]');wallBtn?.addEventListener('click',()=>{const cost=Math.floor(1200*Math.pow(1.7,siege.wallLevel));if(siege.wallLevel>=20||state.gold<cost)return;state.gold-=cost;siege.wallLevel++;siege.wallHp=Math.min(100,siege.wallHp+15);saveGame();updateTopBar();renderTabContent();showToast('Стены столицы укреплены!');});
+ extras.querySelector('[data-siege-action]')?.addEventListener('click',()=>{if(!capitalUnlocked()||siege.wallHp<=0)return;if(!siege.active){siege.active=true;siege.wave=0;siege.lastReport='Вдалеке поднимаются знамёна Бессмертного Короля. Первая волна приближается.';}const n=siege.wave+1;const army=siegePower();const threat=Math.max(40,getTotalDPS()*(.48+n*.23));const wallBonus=siege.wallLevel*0.06;const score=army*(1+wallBonus);if(score>=threat){const gold=Math.floor((250+n*170)*(1+getGoldMult()*.35));const souls=1+(n>=4?1:0);state.gold+=gold;state.totalGold=(state.totalGold||0)+gold;state.souls+=souls;siege.wave=n;siege.bestWave=Math.max(siege.bestWave,n);siege.lastReport=`Волна ${n}/5 отражена! Гарнизон удержал стены. Награда: ${formatNum(gold)} золота и ${souls} души.`;if(n>=5){siege.active=false;siege.wins=(siege.wins||0)+1;siege.wave=0;siege.wallHp=Math.min(100,siege.wallHp+20);siege.lastReport+=' Осада завершена — Элионград выстоял! Стены частично восстановлены.';state.capital.renown=(state.capital.renown||0)+3;}}else{siege.wallHp=Math.max(0,siege.wallHp-(12+n*5));siege.lastReport=`Волна ${n}: враг прорвался к стенам! Гарнизон отступил. Прочность стен снижена.`;siege.wave=n;if(siege.wallHp<=0){siege.active=false;siege.wave=0;siege.lastReport+=' Стены разрушены. Укрепите их перед новой осадой.';}}saveGame();updateTopBar();renderTabContent();showToast(siege.lastReport);});
+}
+function capitalVisual(){
+ const liberated=countLiberated(state),level=CAPITAL_BUILDINGS.reduce((n,b)=>n+capitalLevel(b.id),0);
+ const glow=Math.min(1,liberated/12),towers=2+Math.min(5,Math.floor(level/3));
+ let buildings='';for(let i=0;i<towers;i++){let x=42+i*47,h=35+(i%3)*9;buildings+=`<path d="M${x} 145V${145-h}l15 -13 15 13v${h}Z" fill="${liberated?'#8d7654':'#34313e'}" stroke="${liberated?'#e5c98e':'#756b75'}" stroke-width="2"/><path d="M${x-3} ${145-h}l18 -16 18 16" fill="${liberated?'#704b43':'#272431'}" stroke="#d0ad72" stroke-width="2"/><rect x="${x+11}" y="${145-h+19}" width="7" height="10" rx="2" fill="${liberated?'#ffd98a':'#171522'}"/>`;}
+ return `<svg viewBox="0 0 330 190" class="capital-city-art" role="img" aria-label="Столица ${liberated?'возрождается':'ожидает освобождения'}"><defs><linearGradient id="citysky" x2="0" y2="1"><stop stop-color="${liberated?'#203f54':'#151323'}"/><stop offset="1" stop-color="${liberated?'#5c604e':'#302037'}"/></linearGradient><radialGradient id="cityglow"><stop stop-color="#f6d68d" stop-opacity=".7"/><stop offset="1" stop-color="#f6d68d" stop-opacity="0"/></radialGradient></defs><rect width="330" height="190" rx="13" fill="url(#citysky)"/><circle cx="260" cy="45" r="53" fill="url(#cityglow)"/><circle cx="260" cy="45" r="17" fill="${liberated?'#ffe6a7':'#777080'}" opacity=".9"/><path d="M0 145Q70 116 130 142T330 135V190H0Z" fill="${liberated?'#263b31':'#17131f'}"/><path d="M0 159Q90 143 170 158T330 151V190H0Z" fill="${liberated?'#38523c':'#211b2b'}"/>${buildings}<path d="M133 150V91l32 -29 32 29v59Z" fill="${liberated?'#b49a70':'#4b4254'}" stroke="#e3c68e" stroke-width="2.5"/><path d="M125 94l40 -39 40 39" fill="${liberated?'#76534b':'#332c3b'}" stroke="#e3c68e" stroke-width="3"/><path d="M155 150v-32q10 -17 20 0v32" fill="#211a2c"/><path d="M164 55V25m-9 10h18" stroke="#e5c98e" stroke-width="3"/><path d="M164 25l18 7-18 7Z" fill="#c85c5c"/><path d="M0 164H330" stroke="#d0ad72" stroke-opacity=".45" stroke-width="2"/><text x="165" y="181" fill="#f5dfb2" text-anchor="middle" font-size="9" letter-spacing="2">${liberated?'ЭЛИОНГРАД • ГОРОД НАДЕЖДЫ':'ЭЛИОНГРАД • РУИНЫ'}</text></svg>`;
+}
+function renderCapital(){
+ ensureCapital();const box=document.getElementById('tab-content');if(!box||activeTab!=='kingdom'||box.querySelector('.capital-panel'))return;
+ const unlocked=capitalUnlocked(),lib=countLiberated(state),total=CAPITAL_BUILDINGS.reduce((n,b)=>n+capitalLevel(b.id),0);
+ const section=document.createElement('section');section.className='capital-panel';
+ const cards=CAPITAL_BUILDINGS.map(b=>{const lvl=capitalLevel(b.id),cost=capitalCost(b),max=lvl>=b.max,can=unlocked&&!max&&state.gold>=cost;return `<article class="capital-building"><div class="capital-building-icon">${b.icon}</div><div class="capital-building-info"><b>${b.name}</b><small>Уровень ${lvl}/${b.max} • ${b.effect}</small><p>${b.desc}</p></div><button data-capital-build="${b.id}" ${can?'':'disabled'}>${max?'МАКС':`Улучшить<br><strong>${formatNum(cost)} зол.</strong>`}</button></article>`;}).join('');
+ section.innerHTML=`<div class="capital-head"><div><div class="capital-kicker">ВОЗРОЖДЕНИЕ ИМПЕРИИ • ГЛАВНАЯ СТОЛИЦА</div><h3>🏰 Элионград</h3><p>${unlocked?'Столица постепенно возвращается к жизни. Каждый новый корпус укрепляет королевство.':'Столица ждёт своего освободителя. Победите первого босса, чтобы начать восстановление.'}</p></div><span class="capital-level">${total}<small>уровней</small></span></div>${capitalVisual()}<div class="capital-stats"><span>🗺️ Освобождено земель: <b>${lib}/12</b></span><span>🏗️ Построек улучшено: <b>${total}</b></span></div>${!unlocked?'<div class="capital-locked">🔒 Сначала освободите Окраины Шёпота и победите Древнего Энта.</div>':''}<div class="capital-section-title">Здания столицы</div>${cards}<div class="capital-footnote">Улучшения сохраняются в вашем мире. Столица не сбрасывается при обычном выходе из игры.</div>`;
+ box.insertBefore(section,box.firstChild);
+ section.querySelectorAll('[data-capital-build]').forEach(btn=>btn.addEventListener('click',()=>{const b=CAPITAL_BUILDINGS.find(x=>x.id===btn.dataset.capitalBuild);if(!b||!capitalUnlocked())return;const lvl=capitalLevel(b.id),cost=capitalCost(b);if(lvl>=b.max||state.gold<cost)return;state.gold-=cost;state.capital.buildings[b.id]=lvl+1;state.capital.renown=(state.capital.renown||0)+1;if(b.id==='sanctum'&&(lvl+1)%5===0)state.souls+=1;saveGame();updateTopBar();renderTabContent();showToast(`${b.name}: уровень ${lvl+1}!`);if(typeof Sound!=='undefined'&&Sound.buy)Sound.buy();}));
+ renderCapitalExtras();
+}
+const capitalStyle=document.createElement('style');capitalStyle.textContent=`
+.capital-panel{margin:10px 0;padding:11px;border:1px solid #9c8054;border-radius:16px;background:linear-gradient(150deg,#201a2b,#0b111b 72%);color:#f0e4ca;box-shadow:0 8px 24px #0008}.capital-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.capital-kicker{font-size:7px;letter-spacing:1.6px;color:#d3b478;font-weight:900}.capital-head h3{font:20px Cinzel,serif;color:#f5d99e;margin:4px 0}.capital-head p{font-size:9px;line-height:1.5;color:#bdb5c2;max-width:260px}.capital-level{font:24px Cinzel,serif;color:#f4d38b;text-align:center}.capital-level small{display:block;font:7px sans-serif;color:#aaa}.capital-city-art{display:block;width:100%;height:auto;margin:9px 0;border:1px solid #a8895b66;border-radius:13px;background:#111}.capital-stats{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:8px;color:#c9c1cf;padding:6px 2px;border-bottom:1px solid #8d704b55}.capital-stats b{color:#f4d99e}.capital-section-title{font:12px Cinzel,serif;color:#e8c98d;margin:12px 0 7px}.capital-building{display:flex;align-items:center;gap:8px;padding:8px;margin:6px 0;border:1px solid #66543e88;border-radius:11px;background:linear-gradient(90deg,#211b2c,#121522)}.capital-building-icon{width:34px;height:34px;display:grid;place-items:center;flex:none;border-radius:9px;background:#3b2c37;font-size:20px}.capital-building-info{flex:1;min-width:0}.capital-building-info b{display:block;font-size:9px;color:#f5dfb5}.capital-building-info small{display:block;font-size:7px;color:#8fe0bd;margin:3px 0}.capital-building-info p{font-size:7px;color:#a9a2b2;line-height:1.3}.capital-building button{min-width:76px;padding:6px 4px;border-radius:8px;background:linear-gradient(145deg,#e7c47d,#a97939);color:#24180d;font-size:8px;font-weight:900;line-height:1.35}.capital-building button:disabled{background:#292735;color:#777382}.capital-locked{padding:9px;border:1px dashed #a67d53;border-radius:9px;color:#e6c78d;font-size:9px;margin:8px 0}.capital-footnote{font-size:7px;color:#827d8d;line-height:1.5;margin-top:9px}.capital-extras{margin-top:10px}.siege-card{padding:10px;border:1px solid #8c4e50;border-radius:12px;background:linear-gradient(145deg,#29151f,#111321)}.siege-top,.siege-stats{display:flex;justify-content:space-between;gap:8px;font-size:9px;color:#f3d9bd}.siege-top span{color:#e8bd82}.siege-bar{height:8px;background:#080a12;border-radius:9px;overflow:hidden;margin:8px 0 4px}.siege-bar i{display:block;height:100%;background:linear-gradient(90deg,#b44d4d,#e9b66b);border-radius:9px}.siege-card>small{font-size:7px;color:#aaa}.siege-stats{margin:9px 0;padding:7px 0;border-top:1px solid #ffffff18;border-bottom:1px solid #ffffff18}.siege-stats b{color:#f5d99e}.siege-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px}.siege-actions button{padding:8px 5px;border-radius:8px;background:linear-gradient(145deg,#d8b477,#9a6739);color:#21170f;font-size:8px;font-weight:900}.siege-actions button:disabled{background:#292735;color:#777}.siege-note{font-size:7px;color:#a9a2b2;line-height:1.5;margin:8px 0}.siege-log{padding:8px;border-radius:8px;background:#080b14;color:#f0d6a7;font-size:8px;line-height:1.5}`;document.head.appendChild(capitalStyle);
+const capitalRenderBase=window.renderTabContent;if(typeof capitalRenderBase==='function')window.renderTabContent=function(){capitalRenderBase();if(activeTab==='kingdom')renderCapital();};
+const capitalDpsBase=getTotalDPS;getTotalDPS=function(){ensureCapital();const m=1+capitalLevel('keep')*.02+capitalLevel('barracks')*.015+researchLevel('warDoctrine')*.02;return Math.floor(capitalDpsBase()*m);};
+const capitalGoldBase=getGoldMult;getGoldMult=function(){ensureCapital();return capitalGoldBase()*(1+capitalLevel('market')*.03+researchLevel('alchemy')*.03);};
+const capitalClickBase=getClickDamage;getClickDamage=function(){ensureCapital();return Math.floor(capitalClickBase()*(1+capitalLevel('forge')*.02+researchLevel('precision')*.02));};
+const capitalCritBase=getCritChance;getCritChance=function(){ensureCapital();return Math.min(95,capitalCritBase()+researchLevel('arcana'));};
+ensureCapital();saveGame();
+
+})();
+</script>
+
+</body>
+</html>
